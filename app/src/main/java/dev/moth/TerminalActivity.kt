@@ -176,7 +176,8 @@ class TerminalActivity : Activity() {
             } catch (e: Exception) {
                 runOnUiThread {
                     installButton.isEnabled = true
-                    installText.text = "Install failed: ${e.message}\nCheck your connection and storage, then retry."
+                    Log.e("Moth", "Arch install failed", e)
+                    installText.text = "Install failed: $e\nCheck your connection and storage, then retry."
                     statusText.text = "install failed"
                 }
             }

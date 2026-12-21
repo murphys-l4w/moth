@@ -80,7 +80,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="6dp"
-            android:text="Downloads the official Arch Linux ARM rootfs (~300 MB) and runs it with PRoot — no root required. Real pacman, real bash."
+            android:text="Downloads the official Arch Linux ARM rootfs (~800 MB, Wi-Fi recommended) and runs it with PRoot — no root required. Real pacman, real bash."
             android:textColor="@color/moth_dim"
             android:textSize="13sp" />
 

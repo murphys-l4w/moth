@@ -35,12 +35,27 @@ object ArchBootstrap {
     fun abi(): String =
         Build.SUPPORTED_ABIS.firstOrNull { it in SUPPORTED } ?: Build.SUPPORTED_ABIS.firstOrNull() ?: "arm64-v8a"
 
-    /** Upstream rootfs tarball for this device, or null where none exists yet. */
-    fun rootfsUrl(): String? = when (abi()) {
-        "arm64-v8a" -> "https://os.archlinuxarm.org/os/ArchLinuxARM-aarch64-latest.tar.gz"
-        "armeabi-v7a" -> "https://os.archlinuxarm.org/os/ArchLinuxARM-armv7-latest.tar.gz"
-        else -> null // x86_64: no ALARM build; see README roadmap
+    /**
+     * Rootfs tarball sources for this device, best first. The canonical
+     * os.archlinuxarm.org host currently serves an SSL certificate whose
+     * name doesn't match the hostname, which Android rejects outright —
+     * so the well-known ALARM mirrors go first and upstream is the fallback.
+     * Empty for ABIs with no ALARM build (x86_64; see README roadmap).
+     */
+    fun rootfsUrls(): List<String> {
+        val file = when (abi()) {
+            "arm64-v8a" -> "ArchLinuxARM-aarch64-latest.tar.gz"
+            "armeabi-v7a" -> "ArchLinuxARM-armv7-latest.tar.gz"
+            else -> return emptyList()
+        }
+        return listOf(
+            "https://mirror.csclub.uwaterloo.ca/archlinuxarm/os/$file",
+            "https://mirrors.dotsrc.org/archlinuxarm/os/$file",
+            "https://os.archlinuxarm.org/os/$file"
+        )
     }
+
+    fun rootfsUrl(): String? = rootfsUrls().firstOrNull()
 
     /**
      * The extracted PRoot prefix: filesDir/moth-prefix/{bin,lib,libexec},
@@ -103,30 +118,72 @@ object ArchBootstrap {
      * thread. [onProgress] is (downloadedBytes, totalBytes); total may be -1.
      */
     fun install(context: Context, onProgress: (downloaded: Long, total: Long) -> Unit) {
-        val url = rootfsUrl()
-            ?: throw IllegalStateException("No Arch Linux ARM rootfs exists for ABI ${abi()} yet (x86_64 emulator support is on the roadmap).")
-
-        val tarball = File(context.cacheDir, "arch-rootfs.tar.gz")
-        download(url, tarball, onProgress)
+        val urls = rootfsUrls()
+        if (urls.isEmpty()) {
+            throw IllegalStateException("No Arch Linux ARM rootfs exists for ABI ${abi()} yet (x86_64 emulator support is on the roadmap).")
+        }
 
         val root = rootfsDir(context)
+
+        // Rescue path: a previous attempt finished extracting but died before
+        // finalising (e.g. the v1.0.0 resolv.conf bug). Don't re-download ~800 MB.
+        if (looksComplete(root)) {
+            finalizeInstall(context, root)
+            return
+        }
+
+        val tarball = File(context.cacheDir, "arch-rootfs.tar.gz")
+        var lastError: Exception? = null
+        for (url in urls) {
+            try {
+                download(url, tarball, onProgress)
+                lastError = null
+                break
+            } catch (e: Exception) {
+                lastError = e
+                tarball.delete()
+            }
+        }
+        if (lastError != null) throw lastError
+
         root.deleteRecursively()
         root.mkdirs()
         extractTarGz(tarball, root)
         tarball.delete()
 
-        // The ALARM image ships a resolv.conf that assumes systemd-resolved
-        // symlinks; inside PRoot plain nameservers work everywhere.
-        File(root, "etc/resolv.conf").writeText("nameserver 1.1.1.1\nnameserver 8.8.8.8\n")
+        finalizeInstall(context, root)
+    }
+
+    private fun looksComplete(root: File): Boolean =
+        (File(root, "usr/bin/bash").exists() || File(root, "bin/bash").exists()) &&
+            File(root, "etc/os-release").exists() &&
+            File(root, "usr/bin/pacman").exists()
+
+    private fun finalizeInstall(context: Context, root: File) {
+        // The ALARM image ships /etc/resolv.conf as a symlink to
+        // /run/systemd/resolve/resolv.conf, which doesn't exist in the
+        // extracted tree (writing through it throws ENOENT). Remove the
+        // link itself first, then write plain nameservers (PRoot has no
+        // systemd-resolved, so a regular file is what pacman needs).
+        val resolv = File(root, "etc/resolv.conf").toPath()
+        try { Files.deleteIfExists(resolv) } catch (_: Exception) {}
+        resolv.toFile().writeText("nameserver 1.1.1.1\nnameserver 8.8.8.8\n")
+        File(root, ".moth-extracted").createNewFile()
         marker(context).createNewFile()
     }
 
     private fun download(url: String, dest: File, onProgress: (Long, Long) -> Unit) {
-        var conn = URL(url).openConnection() as HttpURLConnection
+        dest.delete()
+        val conn = URL(url).openConnection() as HttpURLConnection
         conn.instanceFollowRedirects = true
         conn.connectTimeout = 30_000
         conn.readTimeout = 120_000
-        conn.setRequestProperty("User-Agent", "Moth/0.1 (Android; Arch Linux installer)")
+        conn.setRequestProperty("User-Agent", "Moth/1.0 (Android; Arch Linux installer)")
+        val code = conn.responseCode
+        if (code !in 200..299) {
+            conn.disconnect()
+            throw java.io.IOException("HTTP $code downloading rootfs from $url")
+        }
         val total = conn.contentLengthLong
         conn.inputStream.use { input ->
             FileOutputStream(dest).use { output ->

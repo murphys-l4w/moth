@@ -11,8 +11,8 @@ android {
         applicationId = "dev.moth"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.0.1"
 
         // PRoot binaries live in assets/proot/<abi>/proot (see tools/get-proot.sh).
         // Keep them uncompressed so they can be executed after extraction verify.

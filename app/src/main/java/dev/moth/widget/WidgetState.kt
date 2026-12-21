@@ -35,7 +35,7 @@ object WidgetState {
         "Moth — terminal flavour of Arch Linux\n" +
             "\n" +
             "Tap to open the terminal.\n" +
-            "First run downloads the Arch rootfs (~300 MB)."
+            "First run downloads the Arch rootfs (~800 MB)."
 
     private fun prefs(context: Context) =
         context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
