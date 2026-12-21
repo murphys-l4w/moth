@@ -1,0 +1,141 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/moth_bg"
+    android:orientation="vertical">
+
+    <!-- Top bar: identity + state -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="14dp"
+        android:paddingTop="10dp"
+        android:paddingEnd="14dp"
+        android:paddingBottom="8dp">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:fontFamily="monospace"
+            android:text="🦋 MOTH"
+            android:textColor="@color/moth_text"
+            android:textSize="16sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/statusText"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="10dp"
+            android:layout_weight="1"
+            android:fontFamily="monospace"
+            android:text="Arch Linux"
+            android:textColor="@color/moth_dim"
+            android:textSize="12sp" />
+
+        <Button
+            android:id="@+id/kbButton"
+            style="?android:attr/borderlessButtonStyle"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="⌨"
+            android:textColor="@color/moth_green"
+            android:textSize="16sp" />
+
+        <Button
+            android:id="@+id/clearButton"
+            style="?android:attr/borderlessButtonStyle"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Clear"
+            android:textColor="@color/moth_dim"
+            android:textSize="12sp" />
+    </LinearLayout>
+
+    <!-- First-run Arch install card (hidden once rootfs is ready) -->
+    <LinearLayout
+        android:id="@+id/installCard"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="14dp"
+        android:layout_marginEnd="14dp"
+        android:layout_marginBottom="10dp"
+        android:background="@drawable/card_bg"
+        android:orientation="vertical"
+        android:padding="14dp">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Install Arch Linux"
+            android:textColor="@color/moth_text"
+            android:textSize="16sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/installText"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:text="Downloads the official Arch Linux ARM rootfs (~300 MB) and runs it with PRoot — no root required. Real pacman, real bash."
+            android:textColor="@color/moth_dim"
+            android:textSize="13sp" />
+
+        <ProgressBar
+            android:id="@+id/installProgress"
+            style="?android:attr/progressBarStyleHorizontal"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:indeterminate="true" />
+
+        <Button
+            android:id="@+id/installButton"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:background="@drawable/button_primary_bg"
+            android:paddingStart="18dp"
+            android:paddingTop="8dp"
+            android:paddingEnd="18dp"
+            android:paddingBottom="8dp"
+            android:text="Download &amp; install"
+            android:textColor="#FFFFFF" />
+    </LinearLayout>
+
+    <!-- The interactive terminal (Termux TerminalView, created in code and added here) -->
+    <FrameLayout
+        android:id="@+id/terminalContainer"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1" />
+
+    <!-- Extra-keys row: the keys a phone keyboard can't easily produce -->
+    <HorizontalScrollView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:scrollbars="none">
+
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:padding="6dp">
+
+            <Button android:id="@+id/keyEsc" style="?android:attr/borderlessButtonStyle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:fontFamily="monospace" android:text="ESC" android:textColor="@color/moth_text" />
+            <Button android:id="@+id/keyCtrl" style="?android:attr/borderlessButtonStyle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:fontFamily="monospace" android:text="CTRL" android:textColor="@color/moth_text" />
+            <Button android:id="@+id/keyTab" style="?android:attr/borderlessButtonStyle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:fontFamily="monospace" android:text="TAB" android:textColor="@color/moth_text" />
+            <Button android:id="@+id/keyPipe" style="?android:attr/borderlessButtonStyle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:fontFamily="monospace" android:text="|" android:textColor="@color/moth_text" />
+            <Button android:id="@+id/keySlash" style="?android:attr/borderlessButtonStyle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:fontFamily="monospace" android:text="/" android:textColor="@color/moth_text" />
+            <Button android:id="@+id/keyHome" style="?android:attr/borderlessButtonStyle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:fontFamily="monospace" android:text="HOME" android:textColor="@color/moth_text" />
+            <Button android:id="@+id/keyEnd" style="?android:attr/borderlessButtonStyle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:fontFamily="monospace" android:text="END" android:textColor="@color/moth_text" />
+            <Button android:id="@+id/keyUp" style="?android:attr/borderlessButtonStyle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:fontFamily="monospace" android:text="↑" android:textColor="@color/moth_text" />
+            <Button android:id="@+id/keyDown" style="?android:attr/borderlessButtonStyle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:fontFamily="monospace" android:text="↓" android:textColor="@color/moth_text" />
+            <Button android:id="@+id/keyLeft" style="?android:attr/borderlessButtonStyle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:fontFamily="monospace" android:text="←" android:textColor="@color/moth_text" />
+            <Button android:id="@+id/keyRight" style="?android:attr/borderlessButtonStyle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:fontFamily="monospace" android:text="→" android:textColor="@color/moth_text" />
+        </LinearLayout>
+    </HorizontalScrollView>
+</LinearLayout>

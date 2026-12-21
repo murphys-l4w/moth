@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="moth_bg">#0B0F0C</color>
+    <color name="moth_surface">#121713</color>
+    <color name="moth_green">#1793D1</color>
+    <color name="moth_text">#D7E0D8</color>
+    <color name="moth_dim">#7A8A7E</color>
+    <color name="launcher_bg">#0B0F0C</color>
+</resources>

@@ -1,0 +1,103 @@
+package dev.moth.arch
+
+import android.content.Context
+import dev.moth.widget.WidgetState
+import java.util.concurrent.TimeUnit
+
+/**
+ * Builds the PRoot command lines that enter the Arch rootfs, and runs
+ * headless one-shot commands for the widget's quick-action buttons.
+ *
+ * Interactive shell:  proot -0 -r <rootfs> -b /dev -b /proc -b /sys
+ *                     -b <filesDir>:/host -w /root /bin/bash -l
+ * `-0` fakes uid 0 so pacman accepts being run; `--link2symlink` makes
+ * hard-linked files in the tarball behave like symlinks (Android's
+ * filesystem handling in app storage needs this).
+ */
+object ProotShell {
+
+    data class SessionSpec(val program: String, val args: Array<String>, val cwd: String, val env: Array<String>)
+
+    fun interactiveSession(context: Context): SessionSpec? {
+        val proot = ArchBootstrap.prootFile(context) ?: return null
+        if (!ArchBootstrap.isReady(context)) return null
+        val args = prootArgs(context, proot).toTypedArray() + arrayOf("/bin/bash", "-l")
+        return SessionSpec(
+            program = proot.absolutePath,
+            args = args,
+            cwd = context.filesDir.absolutePath,
+            env = env(context)
+        )
+    }
+
+    /** Headless: runs [command] in Arch, saves its tail to the widget, then [onDone]. */
+    fun runQuickCommand(context: Context, command: String, onDone: () -> Unit) {
+        Thread {
+            try {
+                val proot = ArchBootstrap.prootFile(context)
+                if (proot == null || !ArchBootstrap.isReady(context)) {
+                    WidgetState.save(
+                        context,
+                        "\$ $command\n\n" + if (proot == null) {
+                            "PRoot binary missing:\nrun tools/get-proot.sh\nthen rebuild Moth."
+                        } else {
+                            "Arch not installed yet.\nOpen Moth and tap\n\"Download & install\"."
+                        },
+                        status = "needs setup"
+                    )
+                    return@Thread
+                }
+                WidgetState.save(context, WidgetState.lines(context), status = "running: ${command.take(28)}…")
+
+                val argv = prootArgs(context, proot) + listOf("/bin/bash", "-lc", command)
+                val processBuilder = ProcessBuilder(argv)
+                    .directory(context.filesDir)
+                    .redirectErrorStream(true)
+                env(context).forEach {
+                    val (k, v) = it.split("=", limit = 2)
+                    processBuilder.environment()[k] = v
+                }
+                val process = processBuilder.start()
+
+                val tail = ArrayDeque<String>()
+                process.inputStream.bufferedReader().useLines { lines ->
+                    lines.forEach { line -> tail.addLast(line); while (tail.size > 13) tail.removeFirst() }
+                }
+                if (!process.waitFor(180, TimeUnit.SECONDS)) process.destroyForcibly()
+
+                val output = "\$ $command\n" + tail.joinToString("\n")
+                WidgetState.save(context, output, status = "Arch Linux")
+            } catch (e: Exception) {
+                WidgetState.save(context, "\$ $command\n\nfailed: ${e.message}", status = "error")
+            } finally {
+                onDone()
+            }
+        }.apply { name = "moth-quick-command" }.start()
+    }
+
+    private fun prootArgs(context: Context, proot: java.io.File): List<String> = listOf(
+        proot.absolutePath,
+        "-0",
+        "--link2symlink",
+        "-r", ArchBootstrap.rootfsDir(context).absolutePath,
+        "-b", "/dev",
+        "-b", "/proc",
+        "-b", "/sys",
+        "-b", "${context.filesDir.absolutePath}:/host",
+        "-w", "/root"
+    )
+
+    fun env(context: Context): Array<String> {
+        val map = LinkedHashMap(System.getenv())
+        map["HOME"] = "/root"
+        map["USER"] = "root"
+        map["LOGNAME"] = "root"
+        map["SHELL"] = "/bin/bash"
+        map["TERM"] = "xterm-256color"
+        map["LANG"] = "C.UTF-8"
+        map["PATH"] = "/usr/local/sbin:/usr/local/bin:/usr/bin:/bin"
+        map["MOTH"] = "1"
+        map.putAll(ArchBootstrap.prootEnv(context))
+        return map.entries.map { "${it.key}=${it.value}" }.toTypedArray()
+    }
+}

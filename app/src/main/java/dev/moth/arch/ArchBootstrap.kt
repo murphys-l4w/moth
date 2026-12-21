@@ -1,0 +1,185 @@
+package dev.moth.arch
+
+import android.content.Context
+import android.os.Build
+import android.system.Os
+import org.apache.commons.compress.archivers.tar.TarArchiveInputStream
+import org.apache.commons.compress.compressors.gzip.GzipCompressorInputStream
+import java.io.BufferedInputStream
+import java.io.File
+import java.io.FileInputStream
+import java.io.FileOutputStream
+import java.net.HttpURLConnection
+import java.net.URL
+import java.nio.file.Files
+import java.nio.file.Paths
+
+/**
+ * Downloads and installs a real Arch Linux rootfs (Arch Linux ARM) into the
+ * app's private storage, and locates/extracts the bundled PRoot binary.
+ *
+ * No root required: PRoot fakes the rootfs view of the filesystem for the
+ * shell process. Real phones are arm64-v8a; x86_64 (most emulators) has no
+ * upstream Arch Linux ARM build, so it reports "unsupported" for now instead
+ * of silently installing an ARM image that cannot run.
+ */
+object ArchBootstrap {
+
+    fun rootfsDir(context: Context): File = File(context.filesDir, "arch-rootfs")
+
+    private fun marker(context: Context): File = File(rootfsDir(context), ".moth-ready")
+
+    fun isReady(context: Context): Boolean =
+        marker(context).exists() && File(rootfsDir(context), "bin/bash").exists()
+
+    fun abi(): String =
+        Build.SUPPORTED_ABIS.firstOrNull { it in SUPPORTED } ?: Build.SUPPORTED_ABIS.firstOrNull() ?: "arm64-v8a"
+
+    /** Upstream rootfs tarball for this device, or null where none exists yet. */
+    fun rootfsUrl(): String? = when (abi()) {
+        "arm64-v8a" -> "https://os.archlinuxarm.org/os/ArchLinuxARM-aarch64-latest.tar.gz"
+        "armeabi-v7a" -> "https://os.archlinuxarm.org/os/ArchLinuxARM-armv7-latest.tar.gz"
+        else -> null // x86_64: no ALARM build; see README roadmap
+    }
+
+    /**
+     * The extracted PRoot prefix: filesDir/moth-prefix/{bin,lib,libexec},
+     * mirroring the layout tools/get-proot.sh bundles under
+     * assets/proot/<abi>/prefix/. Termux-built PRoot binaries hardcode the
+     * com.termux loader/library paths, so callers must also apply [prootEnv].
+     */
+    fun prefixDir(context: Context): File = File(context.filesDir, "moth-prefix")
+
+    fun prootFile(context: Context): File? {
+        installProot(context)
+        val bin = File(prefixDir(context), "bin/proot")
+        return if (bin.exists()) bin else null
+    }
+
+    /** Env vars that repoint a Termux PRoot binary at our extracted prefix. */
+    fun prootEnv(context: Context): Map<String, String> {
+        val prefix = prefixDir(context)
+        if (!File(prefix, "bin/proot").exists()) return emptyMap()
+        val tmpDir = File(context.filesDir, "tmp").apply { mkdirs() }
+        return mapOf(
+            "LD_LIBRARY_PATH" to File(prefix, "lib").absolutePath,
+            "PROOT_LOADER" to File(prefix, "libexec/proot/loader").absolutePath,
+            "PROOT_LOADER_32" to File(prefix, "libexec/proot/loader32").absolutePath,
+            "PROOT_TMP_DIR" to tmpDir.absolutePath
+        )
+    }
+
+    private fun installProot(context: Context) {
+        val prefix = prefixDir(context)
+        val bin = File(prefix, "bin/proot")
+        if (bin.exists() && File(prefix, "libexec/proot/loader").exists()) return
+        try {
+            copyAssetTree(context, "proot/${abi()}/prefix", prefix)
+            bin.setExecutable(true, true)
+            File(prefix, "libexec/proot/loader").setExecutable(true, true)
+            File(prefix, "libexec/proot/loader32").setExecutable(true, true)
+        } catch (_: Exception) {
+            // Not bundled (run tools/get-proot.sh, then rebuild) — callers
+            // treat a missing binary as "setup needed", not a crash.
+        }
+    }
+
+    private fun copyAssetTree(context: Context, assetPath: String, dest: File) {
+        val children = context.assets.list(assetPath)
+        if (children.isNullOrEmpty()) {
+            dest.parentFile?.mkdirs()
+            context.assets.open(assetPath).use { input ->
+                FileOutputStream(dest).use { input.copyTo(it) }
+            }
+            try { Os.chmod(dest.absolutePath, 0b111_101_101) } catch (_: Exception) {}
+            return
+        }
+        dest.mkdirs()
+        children.forEach { child -> copyAssetTree(context, "$assetPath/$child", File(dest, child)) }
+    }
+
+    /**
+     * Downloads the rootfs and extracts it. Blocking — call from a background
+     * thread. [onProgress] is (downloadedBytes, totalBytes); total may be -1.
+     */
+    fun install(context: Context, onProgress: (downloaded: Long, total: Long) -> Unit) {
+        val url = rootfsUrl()
+            ?: throw IllegalStateException("No Arch Linux ARM rootfs exists for ABI ${abi()} yet (x86_64 emulator support is on the roadmap).")
+
+        val tarball = File(context.cacheDir, "arch-rootfs.tar.gz")
+        download(url, tarball, onProgress)
+
+        val root = rootfsDir(context)
+        root.deleteRecursively()
+        root.mkdirs()
+        extractTarGz(tarball, root)
+        tarball.delete()
+
+        // The ALARM image ships a resolv.conf that assumes systemd-resolved
+        // symlinks; inside PRoot plain nameservers work everywhere.
+        File(root, "etc/resolv.conf").writeText("nameserver 1.1.1.1\nnameserver 8.8.8.8\n")
+        marker(context).createNewFile()
+    }
+
+    private fun download(url: String, dest: File, onProgress: (Long, Long) -> Unit) {
+        var conn = URL(url).openConnection() as HttpURLConnection
+        conn.instanceFollowRedirects = true
+        conn.connectTimeout = 30_000
+        conn.readTimeout = 120_000
+        conn.setRequestProperty("User-Agent", "Moth/0.1 (Android; Arch Linux installer)")
+        val total = conn.contentLengthLong
+        conn.inputStream.use { input ->
+            FileOutputStream(dest).use { output ->
+                val buf = ByteArray(64 * 1024)
+                var downloaded = 0L
+                while (true) {
+                    val n = input.read(buf)
+                    if (n == -1) break
+                    output.write(buf, 0, n)
+                    downloaded += n
+                    onProgress(downloaded, total)
+                }
+            }
+        }
+    }
+
+    private fun extractTarGz(tarball: File, destRoot: File) {
+        TarArchiveInputStream(
+            GzipCompressorInputStream(BufferedInputStream(FileInputStream(tarball)))
+        ).use { tar ->
+            val buf = ByteArray(64 * 1024)
+            while (true) {
+                val entry = tar.nextTarEntry ?: break
+                val dest = File(destRoot, entry.name)
+                // Zip-slip guard: never write outside the rootfs.
+                if (!dest.canonicalPath.startsWith(destRoot.canonicalPath + File.separator) &&
+                    dest.canonicalPath != destRoot.canonicalPath
+                ) continue
+
+                when {
+                    entry.isDirectory -> dest.mkdirs()
+                    entry.isSymbolicLink || entry.isLink -> {
+                        dest.parentFile?.mkdirs()
+                        try {
+                            if (dest.exists() || Files.isSymbolicLink(dest.toPath())) dest.delete()
+                            Files.createSymbolicLink(dest.toPath(), Paths.get(entry.linkName))
+                        } catch (_: Exception) { /* hard links to binaries: fall back below */ }
+                    }
+                    else -> {
+                        dest.parentFile?.mkdirs()
+                        FileOutputStream(dest).use { out ->
+                            while (true) {
+                                val n = tar.read(buf)
+                                if (n == -1) break
+                                out.write(buf, 0, n)
+                            }
+                        }
+                        try { Os.chmod(dest.absolutePath, entry.mode and 0x1FF) } catch (_: Exception) {}
+                    }
+                }
+            }
+        }
+    }
+
+    private val SUPPORTED = listOf("arm64-v8a", "armeabi-v7a", "x86_64")
+}
