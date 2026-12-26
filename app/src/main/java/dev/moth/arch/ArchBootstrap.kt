@@ -123,7 +123,11 @@ object ArchBootstrap {
      * Downloads the rootfs and extracts it. Blocking — call from a background
      * thread. [onProgress] is (downloadedBytes, totalBytes); total may be -1.
      */
-    fun install(context: Context, onProgress: (downloaded: Long, total: Long) -> Unit) {
+    fun install(
+        context: Context,
+        onProgress: (downloaded: Long, total: Long) -> Unit,
+        onExtracting: (files: Int, extractedBytes: Long) -> Unit = { _, _ -> }
+    ) {
         val urls = rootfsUrls()
         if (urls.isEmpty()) {
             throw IllegalStateException("No Arch Linux ARM rootfs exists for ABI ${abi()} yet (x86_64 emulator support is on the roadmap).")
@@ -154,7 +158,7 @@ object ArchBootstrap {
 
         root.deleteRecursively()
         root.mkdirs()
-        extractTarGz(tarball, root)
+        extractTarGz(tarball, root, onExtracting)
         tarball.delete()
 
         finalizeInstall(context, root)
@@ -242,11 +246,17 @@ object ArchBootstrap {
         }
     }
 
-    private fun extractTarGz(tarball: File, destRoot: File) {
+    private fun extractTarGz(
+        tarball: File,
+        destRoot: File,
+        onExtracting: (files: Int, extractedBytes: Long) -> Unit = { _, _ -> }
+    ) {
         TarArchiveInputStream(
             GzipCompressorInputStream(BufferedInputStream(FileInputStream(tarball), 256 * 1024))
         ).use { tar ->
             val buf = ByteArray(256 * 1024)
+            var fileCount = 0
+            var extractedBytes = 0L
             while (true) {
                 val entry = tar.nextTarEntry ?: break
                 val dest = File(destRoot, entry.name)
@@ -257,12 +267,30 @@ object ArchBootstrap {
 
                 when {
                     entry.isDirectory -> dest.mkdirs()
-                    entry.isSymbolicLink || entry.isLink -> {
+                    entry.isSymbolicLink -> {
                         dest.parentFile?.mkdirs()
                         try {
                             if (dest.exists() || Files.isSymbolicLink(dest.toPath())) dest.delete()
                             Files.createSymbolicLink(dest.toPath(), Paths.get(entry.linkName))
-                        } catch (_: Exception) { /* hard links to binaries: fall back below */ }
+                        } catch (_: Exception) { /* a broken link beats a crashed install */ }
+                    }
+                    entry.isLink -> {
+                        // Hard link: tar carries no data for these, and the old
+                        // symlink-with-archive-path fallback produced dangling
+                        // links (e.g. coreutils applets). Copy the already
+                        // extracted target's bytes instead.
+                        dest.parentFile?.mkdirs()
+                        try {
+                            val target = File(destRoot, entry.linkName.removePrefix("./"))
+                            if (target.exists() && target.isFile) {
+                                if (dest.exists()) dest.delete()
+                                target.inputStream().use { input ->
+                                    FileOutputStream(dest).use { input.copyTo(it) }
+                                }
+                                extractedBytes += target.length()
+                                try { Os.chmod(dest.absolutePath, entry.mode and 0x1FF) } catch (_: Exception) {}
+                            }
+                        } catch (_: Exception) { /* missing applet beats a crashed install */ }
                     }
                     else -> {
                         dest.parentFile?.mkdirs()
@@ -271,12 +299,17 @@ object ArchBootstrap {
                                 val n = tar.read(buf)
                                 if (n == -1) break
                                 out.write(buf, 0, n)
+                                extractedBytes += n
                             }
                         }
                         try { Os.chmod(dest.absolutePath, entry.mode and 0x1FF) } catch (_: Exception) {}
                     }
                 }
+
+                fileCount++
+                if (fileCount % 250 == 0) onExtracting(fileCount, extractedBytes)
             }
+            onExtracting(fileCount, extractedBytes)
         }
     }
 

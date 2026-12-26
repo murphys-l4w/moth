@@ -59,11 +59,22 @@ object ProotShell {
                 }
                 val process = processBuilder.start()
 
+                // Watchdog BEFORE reading: a command that hangs silently would
+                // otherwise block the reader forever and the timeout below
+                // would never be reached.
+                Thread {
+                    try {
+                        Thread.sleep(180_000)
+                        if (process.isAlive) process.destroyForcibly()
+                    } catch (_: InterruptedException) {
+                    }
+                }.apply { name = "moth-quick-watchdog"; isDaemon = true }.start()
+
                 val tail = ArrayDeque<String>()
                 process.inputStream.bufferedReader().useLines { lines ->
                     lines.forEach { line -> tail.addLast(line); while (tail.size > 13) tail.removeFirst() }
                 }
-                if (!process.waitFor(180, TimeUnit.SECONDS)) process.destroyForcibly()
+                if (!process.waitFor(10, TimeUnit.SECONDS)) process.destroyForcibly()
 
                 val output = "\$ $command\n" + tail.joinToString("\n")
                 WidgetState.save(context, output, status = "Arch Linux")
@@ -94,8 +105,17 @@ object ProotShell {
                     pb.environment()[k] = v
                 }
                 val process = pb.start()
+                // Watchdog first: readText() blocks until EOF, so a hung
+                // process with no output would otherwise block forever.
+                Thread {
+                    try {
+                        Thread.sleep(seconds * 1000)
+                        if (process.isAlive) process.destroyForcibly()
+                    } catch (_: InterruptedException) {
+                    }
+                }.apply { isDaemon = true }.start()
                 val text = process.inputStream.bufferedReader().readText()
-                val done = process.waitFor(seconds, TimeUnit.SECONDS)
+                val done = process.waitFor(5, TimeUnit.SECONDS)
                 if (!done) process.destroyForcibly()
                 out.append("$label: exit=${if (done) process.exitValue() else "timeout"}")
                 val first = text.lineSequence().firstOrNull()?.trim().orEmpty()

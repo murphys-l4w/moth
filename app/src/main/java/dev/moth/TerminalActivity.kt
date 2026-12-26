@@ -60,14 +60,14 @@ class TerminalActivity : Activity() {
         // classic decor-fits model so content isn't drawn under the status bar.
         androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, true)
         setContentView(R.layout.activity_terminal)
-        // Belt and braces for enforced edge-to-edge (targetSdk 35 / Android 15):
-        // pad the root by the system-bar insets so header/extra-keys clear them.
+        // At targetSdk 28 the window decor-fits by default (no enforced
+        // edge-to-edge), so system-bar padding would double-apply. Only pad
+        // the bottom by the IME inset so the extra-keys row lifts above the
+        // soft keyboard instead of hiding under it.
         val root = findViewById<View>(android.R.id.content)
         androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
-            val sys = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars())
             val ime = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.ime())
-            // Bottom: lift content (incl. extra-keys row) above the soft keyboard.
-            view.setPadding(sys.left, sys.top, sys.right, maxOf(sys.bottom, ime.bottom))
+            view.setPadding(0, 0, 0, ime.bottom)
             insets
         }
         androidx.core.view.ViewCompat.requestApplyInsets(root)
@@ -161,23 +161,43 @@ class TerminalActivity : Activity() {
         installProgress.isIndeterminate = true
         installText.text = "Downloading Arch Linux ARM rootfs…"
         statusText.text = "installing Arch…"
+        // Keep the screen (and process) alive through the long download+extract;
+        // locking the phone or switching away mid-install caused truncated rootfses.
+        window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        val appContext = applicationContext
 
         Thread {
             try {
-                ArchBootstrap.install(this) { downloaded, total ->
-                    runOnUiThread {
-                        if (total > 0) {
-                            installProgress.isIndeterminate = false
-                            installProgress.max = 100
-                            installProgress.progress = (downloaded * 100 / total).toInt()
-                            installText.text = String.format(
-                                Locale.US, "Downloading… %.1f / %.1f MB",
-                                downloaded / 1_048_576.0, total / 1_048_576.0
-                            )
+                ArchBootstrap.install(
+                    appContext,
+                    onProgress = { downloaded, total ->
+                        runOnUiThread {
+                            if (!isDestroyed && total > 0) {
+                                installProgress.isIndeterminate = false
+                                installProgress.max = 100
+                                installProgress.progress = (downloaded * 100 / total).toInt()
+                                installText.text = String.format(
+                                    Locale.US, "Downloading… %.1f / %.1f MB",
+                                    downloaded / 1_048_576.0, total / 1_048_576.0
+                                )
+                            }
+                        }
+                    },
+                    onExtracting = { files, bytes ->
+                        runOnUiThread {
+                            if (!isDestroyed) {
+                                installProgress.isIndeterminate = true
+                                installText.text = String.format(
+                                    Locale.US, "Extracting Arch… %d files (%.0f MB) — keep Moth open",
+                                    files, bytes / 1_048_576.0
+                                )
+                            }
                         }
                     }
-                }
+                )
                 runOnUiThread {
+                    window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                    if (isDestroyed) return@runOnUiThread
                     refreshInstallCard()
                     WidgetState.save(this, "Arch Linux installed.\nStarting bash…", status = "Arch Linux")
                     MothWidgetProvider.updateAll(this)
@@ -185,9 +205,11 @@ class TerminalActivity : Activity() {
                 }
             } catch (e: Exception) {
                 runOnUiThread {
+                    window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                    if (isDestroyed) return@runOnUiThread
                     installButton.isEnabled = true
                     Log.e("Moth", "Arch install failed", e)
-                    installText.text = "Install failed: $e\nCheck your connection and storage, then retry."
+                    installText.text = "Install failed: $e\nCheck your connection and storage (~3 GB free needed), then retry."
                     statusText.text = "install failed"
                 }
             }

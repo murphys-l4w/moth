@@ -29,18 +29,26 @@
             android:id="@+id/statusText"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_marginStart="10dp"
+            android:layout_marginStart="8dp"
             android:layout_weight="1"
+            android:ellipsize="end"
             android:fontFamily="monospace"
+            android:maxLines="2"
             android:text="Arch Linux"
             android:textColor="@color/moth_dim"
-            android:textSize="12sp" />
+            android:textSize="11sp" />
 
+        <!-- Compact icon buttons: default Button minWidth (88dp) overflowed
+             narrower screens, squeezing statusText to zero width, stretching
+             the header, and pushing everything else off-screen. -->
         <Button
             android:id="@+id/kbButton"
             style="?android:attr/borderlessButtonStyle"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:minWidth="0dp"
+            android:paddingStart="8dp"
+            android:paddingEnd="8dp"
             android:text="⌨"
             android:textColor="@color/moth_green"
             android:textSize="16sp" />
@@ -50,6 +58,9 @@
             style="?android:attr/borderlessButtonStyle"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:minWidth="0dp"
+            android:paddingStart="8dp"
+            android:paddingEnd="8dp"
             android:text="↻"
             android:textColor="@color/moth_green"
             android:textSize="16sp" />
@@ -59,6 +70,9 @@
             style="?android:attr/borderlessButtonStyle"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:minWidth="0dp"
+            android:paddingStart="8dp"
+            android:paddingEnd="8dp"
             android:text="Clear"
             android:textColor="@color/moth_dim"
             android:textSize="12sp" />
@@ -89,7 +103,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="6dp"
-            android:text="Downloads the official Arch Linux ARM rootfs (~800 MB, Wi-Fi recommended) and runs it with PRoot — no root required. Real pacman, real bash."
+            android:text="Downloads the official Arch Linux ARM rootfs (~800 MB download, ~3 GB free space needed, Wi-Fi recommended). Keep Moth open until it finishes. Real pacman, real bash — no root required."
             android:textColor="@color/moth_dim"
             android:textSize="13sp" />
 
