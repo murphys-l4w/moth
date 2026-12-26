@@ -17,8 +17,8 @@ import android.graphics.Shader
 import android.util.TypedValue
 import android.view.View
 import android.widget.RemoteViews
+import dev.moth.MiniTerminalActivity
 import dev.moth.R
-import dev.moth.TerminalActivity
 import dev.moth.arch.ProotShell
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -130,7 +130,9 @@ class MothWidgetProvider : AppWidgetProvider() {
                 }
             }
 
-            val openIntent = Intent(context, TerminalActivity::class.java).apply {
+            // Widget tap: mini terminal card + keyboard over the home screen,
+            // no full-screen activity switch (stateVisible IME in manifest).
+            val openIntent = Intent(context, MiniTerminalActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
             }
             val open = PendingIntent.getActivity(

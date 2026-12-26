@@ -1,0 +1,116 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Mini terminal (widget tap target): transparent backdrop, terminal card
+  anchored to the bottom half. Tap the backdrop to dismiss — the shared
+  session in MothSession keeps running either way.
+-->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/miniRoot"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@android:color/transparent"
+    android:orientation="vertical">
+
+    <!-- Tap-outside-to-dismiss area -->
+    <View
+        android:id="@+id/miniSpacer"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="42" />
+
+    <LinearLayout
+        android:id="@+id/miniCard"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_marginStart="10dp"
+        android:layout_marginEnd="10dp"
+        android:layout_marginBottom="10dp"
+        android:layout_weight="58"
+        android:background="@drawable/card_bg"
+        android:orientation="vertical"
+        android:padding="12dp">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFamily="monospace"
+                android:text="🦋 Moth"
+                android:textColor="@color/moth_text"
+                android:textSize="14sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/miniStatus"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:layout_weight="1"
+                android:ellipsize="end"
+                android:fontFamily="monospace"
+                android:maxLines="1"
+                android:text="Arch Linux"
+                android:textColor="@color/moth_dim"
+                android:textSize="11sp" />
+
+            <Button
+                android:id="@+id/miniFullButton"
+                style="?android:attr/borderlessButtonStyle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:minWidth="0dp"
+                android:paddingStart="8dp"
+                android:paddingEnd="8dp"
+                android:text="⛶ Full"
+                android:textColor="@color/moth_green"
+                android:textSize="13sp" />
+
+            <Button
+                android:id="@+id/miniCloseButton"
+                style="?android:attr/borderlessButtonStyle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:minWidth="0dp"
+                android:paddingStart="8dp"
+                android:paddingEnd="8dp"
+                android:text="✕"
+                android:textColor="@color/moth_text"
+                android:textSize="15sp" />
+        </LinearLayout>
+
+        <FrameLayout
+            android:id="@+id/miniTerminalContainer"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1" />
+
+        <HorizontalScrollView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:scrollbars="none">
+
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:padding="4dp">
+
+                <Button android:id="@+id/miniKeyEnter" style="?android:attr/borderlessButtonStyle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:fontFamily="monospace" android:text="⏎ ENTER" android:textColor="@color/moth_green" android:textStyle="bold" />
+                <Button android:id="@+id/miniKeyEsc" style="?android:attr/borderlessButtonStyle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:fontFamily="monospace" android:text="ESC" android:textColor="@color/moth_text" />
+                <Button android:id="@+id/miniKeyCtrl" style="?android:attr/borderlessButtonStyle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:fontFamily="monospace" android:text="CTRL" android:textColor="@color/moth_text" />
+                <Button android:id="@+id/miniKeyTab" style="?android:attr/borderlessButtonStyle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:fontFamily="monospace" android:text="TAB" android:textColor="@color/moth_text" />
+                <Button android:id="@+id/miniKeyPipe" style="?android:attr/borderlessButtonStyle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:fontFamily="monospace" android:text="|" android:textColor="@color/moth_text" />
+                <Button android:id="@+id/miniKeySlash" style="?android:attr/borderlessButtonStyle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:fontFamily="monospace" android:text="/" android:textColor="@color/moth_text" />
+                <Button android:id="@+id/miniKeyUp" style="?android:attr/borderlessButtonStyle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:fontFamily="monospace" android:text="↑" android:textColor="@color/moth_text" />
+                <Button android:id="@+id/miniKeyDown" style="?android:attr/borderlessButtonStyle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:fontFamily="monospace" android:text="↓" android:textColor="@color/moth_text" />
+                <Button android:id="@+id/miniKeyLeft" style="?android:attr/borderlessButtonStyle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:fontFamily="monospace" android:text="←" android:textColor="@color/moth_text" />
+                <Button android:id="@+id/miniKeyRight" style="?android:attr/borderlessButtonStyle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:fontFamily="monospace" android:text="→" android:textColor="@color/moth_text" />
+            </LinearLayout>
+        </HorizontalScrollView>
+    </LinearLayout>
+</LinearLayout>

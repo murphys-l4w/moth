@@ -3,6 +3,7 @@ package dev.moth.arch
 import android.content.Context
 import android.os.Build
 import android.system.Os
+import android.util.Log
 import org.apache.commons.compress.archivers.tar.TarArchiveInputStream
 import org.apache.commons.compress.compressors.gzip.GzipCompressorInputStream
 import java.io.BufferedInputStream
@@ -181,6 +182,20 @@ object ArchBootstrap {
 
         ensureHelpers(context, root)
 
+        // One-time pacman keyring init inside Arch (background thread here).
+        // Without it, `pacman -Sy` fails signature/trust checks on a fresh
+        // rootfs — a common reason "pacman can't download anything".
+        try {
+            val (code, out) = ProotShell.runInArch(
+                context,
+                "pacman-key --init && pacman-key --populate archlinuxarm",
+                240
+            )
+            if (code != 0) Log.w("Moth", "pacman-key init exited $code: ${out.take(300)}")
+        } catch (e: Exception) {
+            Log.w("Moth", "pacman-key init failed (non-fatal)", e)
+        }
+
         File(root, ".moth-extracted").createNewFile()
         marker(context).createNewFile()
     }
@@ -202,6 +217,45 @@ object ArchBootstrap {
                 Files.createSymbolicLink(link, Paths.get("/host/moth-widget.json"))
             }
         } catch (_: Exception) { /* cosmetic; /host/moth-widget.json still works */ }
+
+        // PATH for user-installed tools. Login shells source /etc/profile
+        // (and profile.d), which resets PATH — so both profile.d and .bashrc
+        // get the export; ProotShell.env also seeds it for non-login shells.
+        // This is what makes curl-installed OpenCode (~/.opencode/bin) runnable.
+        try {
+            val profileDir = File(root, "etc/profile.d").apply { mkdirs() }
+            File(profileDir, "moth.sh").writeText(
+                "export PATH=\"\$HOME/.opencode/bin:\$HOME/.local/bin:\$PATH\"\n"
+            )
+        } catch (_: Exception) { }
+        try {
+            val bashrc = File(root, "root/.bashrc")
+            val existing = if (bashrc.exists()) bashrc.readText() else ""
+            if (!existing.contains(".opencode/bin")) {
+                bashrc.parentFile?.mkdirs()
+                bashrc.appendText(
+                    "\n# Moth: user-installed tools (OpenCode etc.)\n" +
+                        "export PATH=\"\$HOME/.opencode/bin:\$HOME/.local/bin:\$PATH\"\n"
+                )
+            }
+        } catch (_: Exception) { }
+
+        // pacman in PRoot: its sandbox (user namespaces / download-user
+        // dropping) cannot work under ptrace fake-root, so disable it.
+        // Without this `pacman -Sy/-S` fails inside PRoot on modern Arch.
+        try {
+            val conf = File(root, "etc/pacman.conf")
+            if (conf.exists()) {
+                val lines = conf.readLines().toMutableList()
+                if (lines.none { it.trim() == "DisableSandbox" }) {
+                    val optionsIdx = lines.indexOfFirst { it.trim() == "[options]" }
+                    if (optionsIdx >= 0) {
+                        lines.add(optionsIdx + 1, "DisableSandbox")
+                        conf.writeText(lines.joinToString("\n") + "\n")
+                    }
+                }
+            }
+        } catch (_: Exception) { }
 
         // Helper commands inside Arch: moth-widget (edit widget config) and
         // moth-setup-opencode (install OpenCode CLI).

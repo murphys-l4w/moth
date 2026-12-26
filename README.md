@@ -31,9 +31,24 @@ Android widgets are rendered by your launcher from a fixed set of views
 (`TextView`, `Button`, …). Custom interactive views like a real terminal
 **cannot** run inside a widget on stock launchers — One UI included. So Moth
 does the honest version of the idea: the widget is a live window onto the
-terminal, tap it and you're in the real one. Quick buttons (`fastfetch`,
-`pacman -Q`) run headlessly inside Arch and stream their output back to the
-widget without even opening the app.
+terminal. Tap it and a mini terminal card slides up over your home screen
+with the keyboard already open — same live session, no full-screen app
+switch (dismiss with ✕, backdrop tap, or Back; **⛶ Full** opens the
+full-screen terminal). Quick buttons (`fastfetch`, `pacman -Q`) run
+headlessly inside Arch and stream their output back to the widget without
+even opening the app.
+
+One shared session (`MothSession`) backs both surfaces, so the shell keeps
+running while you're back on the home screen.
+
+## Updates (in-app)
+
+Moth checks GitHub Releases for a newer version on launch (throttled to
+12 h; the **⬆** header button checks on demand). If one exists, an update
+card offers a one-tap download + system-installer handoff — no more trips
+to GitHub in the browser. Builds still ship from this repo's releases;
+the app just fetches them itself. (First update on Android 8+ may ask you
+to allow Moth to install apps once, in system Settings.)
 
 ## Customise the widget — from inside the terminal
 
@@ -73,6 +88,15 @@ Ask it things like *"restyle my Moth widget: purple gradient, title
 '🦋 CASEY', bigger terminal text"* and it edits `~/.moth/widget.json`;
 tap **↻** on the widget to see the result. It can also work on any code
 you keep in the Arch rootfs.
+
+Notes on getting OpenCode working in PRoot (handled by
+`moth-setup-opencode` and the installer): `PATH` includes
+`~/.opencode/bin` (where the official curl installer puts the binary) via
+`/etc/profile.d/moth.sh`, `~/.bashrc`, and the session env; pacman gets
+`DisableSandbox` (its namespace sandbox can't work under PRoot ptrace)
+and a `pacman-key --init/--populate` at install time. If the npm-installed
+binary won't execute, the setup script falls back to the official
+installer and re-tests with `opencode --version`.
 
 ## If the session ends ("press Enter")
 

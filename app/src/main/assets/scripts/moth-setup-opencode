@@ -3,10 +3,48 @@
 # Afterwards run `opencode` in any directory; it can edit ~/.moth/widget.json
 # to restyle the home-screen widget, and work on code in this rootfs generally.
 set -e
-echo "==> Installing OpenCode in Moth's Arch (one-time, needs network)..."
+echo "==> Setting up OpenCode in Moth's Arch (one-time, needs network)..."
+
+# pacman cannot use its sandbox (namespaces/user-switching) under PRoot.
+grep -q '^DisableSandbox' /etc/pacman.conf 2>/dev/null || \
+  sed -i '/^\[options\]/a DisableSandbox' /etc/pacman.conf
+
+# Fresh rootfses need an initialised keyring before pacman trusts anything.
 pacman-key --init >/dev/null 2>&1 || true
-pacman -Sy --noconfirm --needed nodejs npm
-npm install -g opencode-ai
-echo
-echo "Done. Now run:  opencode"
-echo "Try asking it:  restyle my Moth widget (edit ~/.moth/widget.json) — e.g. purple gradient, title '🦋 MOTH', terminalTextSizeSp 13"
+pacman-key --populate archlinuxarm >/dev/null 2>&1 || true
+
+echo "==> Installing nodejs/npm/git via pacman..."
+pacman -Sy --noconfirm --needed nodejs npm git
+
+installed=false
+echo "==> Installing OpenCode via npm (opencode-ai)..."
+if npm install -g opencode-ai && opencode --version >/dev/null 2>&1; then
+  installed=true
+  echo "    npm install OK: $(command -v opencode)"
+else
+  echo "    npm binary did not run here — falling back to the official installer..."
+  curl -fsSL https://opencode.ai/install | bash || true
+  export PATH="$HOME/.opencode/bin:$PATH"
+  if opencode --version >/dev/null 2>&1; then
+    installed=true
+    echo "    official installer OK: $(command -v opencode)"
+  fi
+fi
+
+# Make the curl-installer location persistent for future shells.
+for f in "$HOME/.bashrc" "$HOME/.profile"; do
+  touch "$f"
+  grep -q '.opencode/bin' "$f" || echo 'export PATH="$HOME/.opencode/bin:$PATH"' >> "$f"
+done
+
+if [ "$installed" = true ]; then
+  echo
+  echo "Done. Run:  opencode"
+  echo "Try asking it:  restyle my Moth widget (edit ~/.moth/widget.json) — e.g. purple gradient, title '🦋 MOTH', terminalTextSizeSp 13"
+else
+  echo
+  echo "OpenCode binary landed but would not execute under PRoot (see errors above)."
+  echo "Re-run with output kept, or try the other method:"
+  echo "  npm install -g opencode-ai   # or:  curl -fsSL https://opencode.ai/install | bash"
+  exit 1
+fi

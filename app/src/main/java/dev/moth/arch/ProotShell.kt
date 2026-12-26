@@ -97,27 +97,8 @@ object ProotShell {
         val out = StringBuilder()
         fun attempt(label: String, argv: List<String>, seconds: Long) {
             try {
-                val pb = ProcessBuilder(argv)
-                    .directory(context.filesDir)
-                    .redirectErrorStream(true)
-                env(context).forEach {
-                    val (k, v) = it.split("=", limit = 2)
-                    pb.environment()[k] = v
-                }
-                val process = pb.start()
-                // Watchdog first: readText() blocks until EOF, so a hung
-                // process with no output would otherwise block forever.
-                Thread {
-                    try {
-                        Thread.sleep(seconds * 1000)
-                        if (process.isAlive) process.destroyForcibly()
-                    } catch (_: InterruptedException) {
-                    }
-                }.apply { isDaemon = true }.start()
-                val text = process.inputStream.bufferedReader().readText()
-                val done = process.waitFor(5, TimeUnit.SECONDS)
-                if (!done) process.destroyForcibly()
-                out.append("$label: exit=${if (done) process.exitValue() else "timeout"}")
+                val (code, text) = captureProcess(context, argv, seconds)
+                out.append("$label: exit=${if (code == -1) "timeout" else code}")
                 val first = text.lineSequence().firstOrNull()?.trim().orEmpty()
                 if (first.isNotEmpty()) out.append(" — ").append(first.take(160))
                 out.append("\n")
@@ -133,6 +114,45 @@ object ProotShell {
             )
         }
         return out.toString().trim()
+    }
+
+    /** Runs a shell command inside Arch, capturing output. Blocking. */
+    fun runInArch(context: Context, shellCommand: String, timeoutSeconds: Long): Pair<Int, String> {
+        val proot = ArchBootstrap.prootFile(context) ?: return -1 to "proot binary missing"
+        if (!ArchBootstrap.isReady(context)) return -1 to "Arch rootfs not ready"
+        return captureProcess(
+            context,
+            prootArgs(context, proot) + listOf("/bin/bash", "-lc", shellCommand),
+            timeoutSeconds
+        )
+    }
+
+    /** Runs [argv] with the Arch/PRoot env, capturing combined output. Blocking. */
+    fun captureProcess(context: Context, argv: List<String>, timeoutSeconds: Long): Pair<Int, String> {
+        val pb = ProcessBuilder(argv)
+            .directory(context.filesDir)
+            .redirectErrorStream(true)
+        env(context).forEach {
+            val (k, v) = it.split("=", limit = 2)
+            pb.environment()[k] = v
+        }
+        val process = pb.start()
+        // Watchdog first: readText() blocks until EOF, so a hung process
+        // with no output would otherwise block forever.
+        Thread {
+            try {
+                Thread.sleep(timeoutSeconds * 1000)
+                if (process.isAlive) process.destroyForcibly()
+            } catch (_: InterruptedException) {
+            }
+        }.apply { isDaemon = true }.start()
+        val text = process.inputStream.bufferedReader().readText()
+        val done = process.waitFor(5, TimeUnit.SECONDS)
+        val code = if (done) process.exitValue() else {
+            process.destroyForcibly()
+            -1
+        }
+        return code to text
     }
 
     private fun prootArgs(context: Context, proot: java.io.File): List<String> = listOf(
@@ -155,7 +175,9 @@ object ProotShell {
         map["SHELL"] = "/bin/bash"
         map["TERM"] = "xterm-256color"
         map["LANG"] = "C.UTF-8"
-        map["PATH"] = "/usr/local/sbin:/usr/local/bin:/usr/bin:/bin"
+        // ~/.opencode/bin: where the official OpenCode curl installer puts
+        // the binary ("command not found" without it); ~/.local/bin: user apps.
+        map["PATH"] = "/root/.opencode/bin:/root/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/bin:/bin"
         map["MOTH"] = "1"
         map.putAll(ArchBootstrap.prootEnv(context))
         return map.entries.map { "${it.key}=${it.value}" }.toTypedArray()

@@ -3,6 +3,8 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- In-app updates: handed to the system installer (user confirms). -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <application
         android:allowBackup="false"
@@ -24,10 +26,30 @@
             </intent-filter>
         </activity>
 
+        <!-- Widget-tap mini terminal: translucent bottom card + keyboard up,
+             same shared session as the full activity (see MothSession). -->
+        <activity
+            android:name=".MiniTerminalActivity"
+            android:exported="true"
+            android:configChanges="orientation|screenSize|keyboardHidden|screenLayout|uiMode"
+            android:theme="@style/Theme.Moth.Mini"
+            android:windowSoftInputMode="adjustResize|stateVisible" />
+
+        <!-- Shares downloaded update APKs with the system installer. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
+
         <!-- Home-screen widget: works on any launcher (One UI, Pixel, Nova, OEM launchers...).
              Android widgets are RemoteViews, so the widget shows live terminal output
-             in a TextView; tapping it (or its buttons) opens TerminalActivity /
-             runs a headless quick command. See MothWidgetProvider. -->
+             in a TextView; tapping it opens the mini terminal (keyboard up, no
+             full-screen switch) / runs a headless quick command. See MothWidgetProvider. -->
         <receiver
             android:name=".widget.MothWidgetProvider"
             android:exported="true"

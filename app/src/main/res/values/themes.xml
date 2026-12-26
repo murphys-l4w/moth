@@ -6,4 +6,12 @@
         <item name="android:statusBarColor">@color/moth_bg</item>
         <item name="android:navigationBarColor">@color/moth_bg</item>
     </style>
+
+    <!-- Widget-tap mini terminal: transparent full-screen activity whose only
+         visible content is the bottom card (see activity_mini.xml). -->
+    <style name="Theme.Moth.Mini" parent="Theme.Moth">
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
 </resources>
