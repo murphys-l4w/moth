@@ -136,7 +136,7 @@
                 android:paddingEnd="16dp"
                 android:paddingBottom="8dp"
                 android:text="Update now"
-                android:textColor="#FFFFFF" />
+                android:textColor="#000000" />
 
             <Button
                 android:id="@+id/updateDismissButton"
@@ -197,7 +197,7 @@
             android:paddingEnd="18dp"
             android:paddingBottom="8dp"
             android:text="Download &amp; install"
-            android:textColor="#FFFFFF" />
+            android:textColor="#000000" />
     </LinearLayout>
 
     <!-- The interactive terminal (Termux TerminalView, created in code and added here) -->

@@ -1,32 +1,35 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
   Mini terminal (widget tap target): transparent backdrop, terminal card
-  anchored to the bottom half. Tap the backdrop to dismiss — the shared
-  session in MothSession keeps running either way.
+  anchored to the bottom that fills ALL the space above the keyboard
+  (adjustResize shrinks this window when the IME opens, so the card —
+  still a distinct box — takes whatever height is left). Tap the dimmed
+  backdrop to dismiss; the shared session in MothSession keeps running.
 -->
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/miniRoot"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@android:color/transparent"
-    android:orientation="vertical">
+    android:background="@android:color/transparent">
 
-    <!-- Tap-outside-to-dismiss area -->
+    <!-- Dimmed backdrop (tap to dismiss). Real blur behind this window is
+         enabled in code on API 31+ for the frosted look. -->
     <View
         android:id="@+id/miniSpacer"
         android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_weight="42" />
+        android:layout_height="match_parent"
+        android:background="#66000000" />
 
     <LinearLayout
         android:id="@+id/miniCard"
         android:layout_width="match_parent"
-        android:layout_height="0dp"
+        android:layout_height="match_parent"
+        android:layout_gravity="bottom"
         android:layout_marginStart="10dp"
+        android:layout_marginTop="64dp"
         android:layout_marginEnd="10dp"
         android:layout_marginBottom="10dp"
-        android:layout_weight="58"
-        android:background="@drawable/card_bg"
+        android:background="@drawable/mini_card_bg"
         android:orientation="vertical"
         android:padding="12dp">
 
@@ -113,4 +116,4 @@
             </LinearLayout>
         </HorizontalScrollView>
     </LinearLayout>
-</LinearLayout>
+</FrameLayout>

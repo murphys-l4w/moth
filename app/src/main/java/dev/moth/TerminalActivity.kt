@@ -82,7 +82,7 @@ class TerminalActivity : Activity() {
             // without this keyboard/IME events never reach the terminal.
             isFocusable = true
             isFocusableInTouchMode = true
-            setBackgroundColor(Color.parseColor("#0B0F0C"))
+            setBackgroundColor(Color.parseColor("#000000"))
             setTerminalViewClient(MothSession.viewClient)
         }
         findViewById<FrameLayout>(R.id.terminalContainer).addView(terminalView)

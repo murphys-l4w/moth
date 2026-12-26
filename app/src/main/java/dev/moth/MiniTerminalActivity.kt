@@ -4,14 +4,16 @@ import android.app.Activity
 import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
+import android.graphics.drawable.GradientDrawable
+import android.os.Build
 import android.view.View
 import android.view.inputmethod.InputMethodManager
 import android.widget.Button
 import android.widget.FrameLayout
+import android.widget.LinearLayout
 import android.widget.TextView
-import androidx.core.view.ViewCompat
-import androidx.core.view.WindowInsetsCompat
 import com.termux.view.TerminalView
+import dev.moth.widget.WidgetConfig
 
 /**
  * The widget-tap surface: a translucent bottom-card terminal with the soft
@@ -34,21 +36,32 @@ class MiniTerminalActivity : Activity() {
         miniStatus = findViewById(R.id.miniStatus)
         ctrlButton = findViewById<Button>(R.id.miniKeyCtrl)
 
-        // Lift the card above the soft keyboard (window resizes via
-        // adjustResize; this also pads for OEMs that overlay the IME).
-        val root = findViewById<View>(R.id.miniRoot)
-        ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
-            val ime = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
-            view.setPadding(0, 0, 0, ime)
-            insets
+        // Frosted glass: real backdrop blur behind this translucent window
+        // (Android 12+; silently a no-op on devices that don't support it),
+        // plus the card tinted from the shared widget config. No IME padding
+        // here: adjustResize shrinks the window and the card (match_parent
+        // height in a FrameLayout) automatically fills whatever space the
+        // keyboard leaves — still a distinct box, just a bigger one.
+        val cfg = WidgetConfig.load(this)
+        if (cfg.frostEnabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            window.setBackgroundBlurRadius(56)
+            val lp = window.attributes
+            lp.blurBehindRadius = 56
+            lp.flags = lp.flags or android.view.WindowManager.LayoutParams.FLAG_BLUR_BEHIND
+            window.attributes = lp
         }
-        ViewCompat.requestApplyInsets(root)
+        val card = findViewById<LinearLayout>(R.id.miniCard)
+        ((card.background as? GradientDrawable)?.mutate() as? GradientDrawable)?.apply {
+            val alpha = if (cfg.frostEnabled) (cfg.frostOpacity * 255).toInt() else 255
+            setColor((alpha shl 24) or (cfg.bg and 0xFFFFFF))
+            cornerRadius = cfg.cornerRadiusDp * resources.displayMetrics.density
+        }
 
         terminalView = TerminalView(this, null).apply {
             setTextSize((13 * resources.displayMetrics.density).toInt())
             isFocusable = true
             isFocusableInTouchMode = true
-            setBackgroundColor(Color.parseColor("#0B0F0C"))
+            setBackgroundColor(cfg.bg)
             setTerminalViewClient(MothSession.viewClient)
         }
         findViewById<FrameLayout>(R.id.miniTerminalContainer).addView(terminalView)

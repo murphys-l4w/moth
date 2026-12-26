@@ -1,9 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Black &amp; white default theme (still fully customisable via ~/.moth/widget.json
+     for the widget/mini surfaces; these resources style the full app). -->
 <resources>
-    <color name="moth_bg">#0B0F0C</color>
-    <color name="moth_surface">#121713</color>
-    <color name="moth_green">#1793D1</color>
-    <color name="moth_text">#D7E0D8</color>
-    <color name="moth_dim">#7A8A7E</color>
-    <color name="launcher_bg">#0B0F0C</color>
+    <color name="moth_bg">#000000</color>
+    <color name="moth_surface">#141414</color>
+    <color name="moth_green">#FFFFFF</color>
+    <color name="moth_text">#FFFFFF</color>
+    <color name="moth_dim">#A3A3A3</color>
+    <color name="launcher_bg">#000000</color>
 </resources>

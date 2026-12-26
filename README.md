@@ -64,8 +64,20 @@ moth-widget set accent "#C792EA"       # status line + Open button
 moth-widget set terminalTextSizeSp 13
 moth-widget set terminalLines 10
 moth-widget set cornerRadiusDp 28
-moth-widget reset                      # back to defaults
+moth-widget set frostOpacity 0.62      # frosted-glass widget + mini terminal
+moth-widget set grain 30               # frost grain (0 = smooth)
+moth-widget set frostEnabled false     # solid backgrounds instead
+moth-widget reset                      # back to defaults (black & white + frost)
 ```
+
+Styling notes: the default theme is black & white; every colour above is
+yours to change (existing installs keep their current config until you
+edit it or run `moth-widget reset`). The widget background is a generated
+frosted-glass bitmap (translucent gradient + soft glows + grain — a live
+blur of the wallpaper isn't possible inside RemoteViews, which run in the
+launcher). The mini terminal gets *real* frost: Android 12+ backdrop blur
+behind its translucent window, with the card tinted from the same config.
+The mini card also fills all the height left above the keyboard.
 
 Keys: `title`, `openLabel`, `statusPrefix`, `terminalTextSizeSp`,
 `terminalLines`, `fg`, `accent`, `dim`, `bg`, `bgGradientEnd` (may be

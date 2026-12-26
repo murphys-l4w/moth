@@ -159,23 +159,93 @@ class MothWidgetProvider : AppWidgetProvider() {
         }
 
         /**
-         * Renders the widget background (solid or diagonal gradient, rounded
-         * corners) to a bitmap. RemoteViews can't set a generated drawable,
-         * but a bitmap in an ImageView stretches to the widget size anywhere.
+         * Renders the widget background to a bitmap. RemoteViews can't set a
+         * generated drawable, but a bitmap in an ImageView stretches to the
+         * widget size anywhere.
+         *
+         * Frosted glass (cfg.frostEnabled): the widget runs in the launcher's
+         * process, so a *live* blur of the wallpaper behind it is impossible —
+         * instead the bitmap is a translucent dark gradient (the wallpaper
+         * shows through, tinted), with soft accent blobs, fine grain noise
+         * and a bright glass edge. Tune via frostOpacity/grain in the config.
          */
         private fun backgroundBitmap(cfg: WidgetConfig): Bitmap {
             val w = 720
             val h = 520
             val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
             val canvas = Canvas(bitmap)
-            val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-            val end = cfg.bgGradientEnd
-            paint.shader = if (end != null) {
-                LinearGradient(0f, 0f, w.toFloat(), h.toFloat(), cfg.bg, end, Shader.TileMode.CLAMP)
-            } else null
-            if (end == null) paint.color = cfg.bg
             val radius = cfg.cornerRadiusDp * 2f // 720px wide canvas ≈ 360dp
-            canvas.drawRoundRect(RectF(0f, 0f, w.toFloat(), h.toFloat()), radius, radius, paint)
+
+            fun withAlpha(color: Int, alpha: Int): Int =
+                (alpha.coerceIn(0, 255) shl 24) or (color and 0xFFFFFF)
+
+            val alpha = if (cfg.frostEnabled) (cfg.frostOpacity * 255).toInt() else 255
+            val end = cfg.bgGradientEnd
+
+            // Clip everything to the rounded rect first.
+            val clip = android.graphics.Path().apply {
+                addRoundRect(RectF(0f, 0f, w.toFloat(), h.toFloat()), radius, radius, android.graphics.Path.Direction.CW)
+            }
+            canvas.clipPath(clip)
+
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+            paint.shader = if (end != null) {
+                LinearGradient(
+                    0f, 0f, w.toFloat(), h.toFloat(),
+                    withAlpha(cfg.bg, alpha), withAlpha(end, alpha), Shader.TileMode.CLAMP
+                )
+            } else null
+            if (end == null) paint.color = withAlpha(cfg.bg, alpha)
+            canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), paint)
+            paint.shader = null
+
+            if (cfg.frostEnabled) {
+                // Soft accent glows diffused through the frost.
+                val blobs = listOf(
+                    Triple(0.18f, 0.22f, 300f), Triple(0.82f, 0.30f, 240f),
+                    Triple(0.55f, 0.85f, 340f), Triple(0.10f, 0.80f, 200f)
+                )
+                for ((fx, fy, r) in blobs) {
+                    paint.shader = android.graphics.RadialGradient(
+                        w * fx, h * fy, r,
+                        withAlpha(cfg.accent, 34), withAlpha(cfg.accent, 0),
+                        Shader.TileMode.CLAMP
+                    )
+                    canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), paint)
+                }
+                paint.shader = null
+
+                // Grain: deterministic speckle so the translucency reads as
+                // frosted glass rather than flat tint over sharp wallpaper.
+                if (cfg.grain > 0) {
+                    val random = java.util.Random(42)
+                    val grainPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+                    repeat(cfg.grain * 45) {
+                        val light = random.nextBoolean()
+                        grainPaint.color = if (light) {
+                            android.graphics.Color.argb(random.nextInt(28) + 8, 255, 255, 255)
+                        } else {
+                            android.graphics.Color.argb(random.nextInt(28) + 8, 0, 0, 0)
+                        }
+                        val s = 1f + random.nextFloat() * 1.6f
+                        val x = random.nextFloat() * w
+                        val y = random.nextFloat() * h
+                        canvas.drawRect(x, y, x + s, y + s, grainPaint)
+                    }
+                }
+            }
+
+            // Glass edge highlight.
+            if (cfg.frostEnabled) {
+                val edge = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    style = Paint.Style.STROKE
+                    strokeWidth = 2.5f
+                    color = android.graphics.Color.argb(46, 255, 255, 255)
+                }
+                canvas.drawRoundRect(
+                    RectF(1.5f, 1.5f, w - 1.5f, h - 1.5f), radius, radius, edge
+                )
+            }
             return bitmap
         }
 
