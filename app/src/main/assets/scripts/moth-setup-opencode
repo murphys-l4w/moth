@@ -1,0 +1,12 @@
+#!/bin/bash
+# moth-setup-opencode — install the OpenCode AI coding agent inside Moth's Arch.
+# Afterwards run `opencode` in any directory; it can edit ~/.moth/widget.json
+# to restyle the home-screen widget, and work on code in this rootfs generally.
+set -e
+echo "==> Installing OpenCode in Moth's Arch (one-time, needs network)..."
+pacman-key --init >/dev/null 2>&1 || true
+pacman -Sy --noconfirm --needed nodejs npm
+npm install -g opencode-ai
+echo
+echo "Done. Now run:  opencode"
+echo "Try asking it:  restyle my Moth widget (edit ~/.moth/widget.json) — e.g. purple gradient, title '🦋 MOTH', terminalTextSizeSp 13"

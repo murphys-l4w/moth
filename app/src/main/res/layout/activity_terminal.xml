@@ -46,6 +46,15 @@
             android:textSize="16sp" />
 
         <Button
+            android:id="@+id/restartButton"
+            style="?android:attr/borderlessButtonStyle"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="↻"
+            android:textColor="@color/moth_green"
+            android:textSize="16sp" />
+
+        <Button
             android:id="@+id/clearButton"
             style="?android:attr/borderlessButtonStyle"
             android:layout_width="wrap_content"
@@ -125,6 +134,7 @@
             android:orientation="horizontal"
             android:padding="6dp">
 
+            <Button android:id="@+id/keyEnter" style="?android:attr/borderlessButtonStyle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:fontFamily="monospace" android:text="⏎ ENTER" android:textColor="@color/moth_green" android:textStyle="bold" />
             <Button android:id="@+id/keyEsc" style="?android:attr/borderlessButtonStyle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:fontFamily="monospace" android:text="ESC" android:textColor="@color/moth_text" />
             <Button android:id="@+id/keyCtrl" style="?android:attr/borderlessButtonStyle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:fontFamily="monospace" android:text="CTRL" android:textColor="@color/moth_text" />
             <Button android:id="@+id/keyTab" style="?android:attr/borderlessButtonStyle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:fontFamily="monospace" android:text="TAB" android:textColor="@color/moth_text" />

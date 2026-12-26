@@ -35,9 +35,59 @@ terminal, tap it and you're in the real one. Quick buttons (`fastfetch`,
 `pacman -Q`) run headlessly inside Arch and stream their output back to the
 widget without even opening the app.
 
+## Customise the widget — from inside the terminal
+
+The widget's look is driven by one JSON file. In the Arch terminal it's
+`~/.moth/widget.json` (the same file OpenCode can edit — see below):
+
+```sh
+moth-widget show                       # print current config
+moth-widget set title "🦋 CASEY"
+moth-widget set bg "#160B26"           # background (gradient starts here)
+moth-widget set bgGradientEnd "#3B1470"
+moth-widget set accent "#C792EA"       # status line + Open button
+moth-widget set terminalTextSizeSp 13
+moth-widget set terminalLines 10
+moth-widget set cornerRadiusDp 28
+moth-widget reset                      # back to defaults
+```
+
+Keys: `title`, `openLabel`, `statusPrefix`, `terminalTextSizeSp`,
+`terminalLines`, `fg`, `accent`, `dim`, `bg`, `bgGradientEnd` (may be
+`null` for a solid background), `cornerRadiusDp`, `showClock`,
+`showQuickButtons`, and `quickButtons` (`[{"label": "...", "command": "..."}]`
+— the two widget buttons run these commands headlessly in Arch).
+
+An OpenCode (or any editor) can change any of it. The widget re-reads the
+file on every update, so changes appear live while the terminal is active,
+or immediately when you tap **↻** on the widget.
+
+## Run OpenCode inside Moth
+
+```sh
+moth-setup-opencode   # installs nodejs/npm + the OpenCode CLI (one-time)
+opencode              # then just talk to it
+```
+
+Ask it things like *"restyle my Moth widget: purple gradient, title
+'🦋 CASEY', bigger terminal text"* and it edits `~/.moth/widget.json`;
+tap **↻** on the widget to see the result. It can also work on any code
+you keep in the Arch rootfs.
+
+## If the session ends ("press Enter")
+
+If a shell session exits, Moth no longer strands you: press the **⏎ ENTER**
+extra key (bottom row) or the **↻** button in the top bar to start a fresh
+session. If Arch/PRoot itself dies immediately on launch, Moth runs a
+diagnostic (`proot --version` + a rootfs smoke test), drops to a working
+shell, and prints the reason in the terminal — send that output if it persists.
+
 ## Build
 
-Requirements: JDK 17+, Android SDK 35.
+Requirements: JDK 17+, Android SDK 35. (The app *targets* API 28 on purpose —
+see the comment in `app/build.gradle.kts`: at targetSdk 29+ Android's SELinux
+domains forbid executing PRoot from app storage, the same reason Termux
+targets 28. It still installs and runs on current Android versions.)
 
 ```sh
 # 1. (once) fetch PRoot binaries into assets/proot/<abi>/proot
@@ -64,7 +114,8 @@ note and an Android `sh` fallback terminal.
 - [x] First-run Arch Linux ARM (aarch64/armv7) download + PRoot execution
 - [ ] **x86_64 support** (emulators): needs the official `archlinux-bootstrap` `.tar.zst` + zstd decompression
 - [ ] Background terminal service so sessions survive closing the activity (foreground service)
-- [ ] Widget themes / user-selectable quick commands / multiple widgets per session
+- [x] Widget customisation via `~/.moth/widget.json` (editable from the terminal / OpenCode)
+- [ ] Multiple widgets per session
 - [ ] `pacman` keyring init on first boot, `sudo`-style helper inside PRoot
 
 ## License

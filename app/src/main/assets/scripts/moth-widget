@@ -1,0 +1,82 @@
+#!/bin/bash
+# moth-widget — customise the Moth home-screen widget from inside Arch.
+#
+#   moth-widget show                 print the current config
+#   moth-widget set <key> <value>    change one value (string/number/bool/color)
+#   moth-widget reset                restore defaults
+#   moth-widget apply                remind how changes take effect
+#
+# The widget re-reads ~/.moth/widget.json on every update — while this
+# terminal is active that means changes appear live; otherwise tap ↻ on
+# the widget. OpenCode can edit this file directly too, e.g.:
+#   "restyle my Moth widget: dark purple gradient, title '🦋 CASEY', bigger text"
+set -e
+CFG="${HOME:-/root}/.moth/widget.json"
+mkdir -p "$(dirname "$CFG")"
+
+default_json() {
+cat <<'JSON'
+{
+  "title": "🦋 MOTH",
+  "openLabel": "⌨ Open",
+  "statusPrefix": "",
+  "terminalTextSizeSp": 11,
+  "terminalLines": 14,
+  "fg": "#D7E0D8",
+  "accent": "#1793D1",
+  "dim": "#7A8A7E",
+  "bg": "#0B0F0C",
+  "bgGradientEnd": "#10261A",
+  "cornerRadiusDp": 20,
+  "showClock": true,
+  "showQuickButtons": true,
+  "quickButtons": [
+    { "label": "⚡ fastfetch", "command": "(command -v fastfetch >/dev/null && fastfetch) || (command -v neofetch >/dev/null && neofetch) || uname -a; head -3 /etc/os-release" },
+    { "label": "pacman -Q", "command": "pacman -Q | head -18; echo ---; pacman -Q | wc -l" }
+  ]
+}
+JSON
+}
+
+cmd="${1:-show}"
+case "$cmd" in
+  show)
+    [ -f "$CFG" ] || default_json > "$CFG"
+    cat "$CFG"
+    ;;
+  reset)
+    default_json > "$CFG"
+    echo "Reset $CFG to defaults. Tap ↻ on the widget to apply."
+    ;;
+  set)
+    key="${2:?usage: moth-widget set <key> <value>}"
+    val="${3:?usage: moth-widget set <key> <value>}"
+    [ -f "$CFG" ] || default_json > "$CFG"
+    if command -v python3 >/dev/null 2>&1; then
+      CFG="$CFG" KEY="$key" VAL="$val" python3 - <<'PY'
+import json, os
+cfg, key, val = os.environ["CFG"], os.environ["KEY"], os.environ["VAL"]
+data = json.load(open(cfg))
+try:
+    parsed = json.loads(val)  # numbers, booleans, null, quoted strings
+except Exception:
+    parsed = val
+data[key] = parsed
+json.dump(data, open(cfg, "w"), indent=2, ensure_ascii=False)
+print(f"{key} = {parsed!r}")
+PY
+    else
+      sed -i -E "s/\"$key\"[[:space:]]*:[[:space:]]*(\"[^\"]*\"|[0-9.]+|true|false|null)/\"$key\": \"$val\"/" "$CFG"
+      echo "$key = $val (via sed; install python for typed values: pacman -S python)"
+    fi
+    echo "Saved. Tap ↻ on the widget (or type here) to see it live."
+    ;;
+  apply)
+    echo "Config: $CFG"
+    echo "The widget re-reads it on every update. Type anything here, or tap ↻ on the widget."
+    ;;
+  *)
+    echo "usage: moth-widget show|set <key> <value>|reset|apply" >&2
+    exit 1
+    ;;
+esac

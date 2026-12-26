@@ -10,9 +10,15 @@ android {
     defaultConfig {
         applicationId = "dev.moth"
         minSdk = 26
-        targetSdk = 35
-        versionCode = 2
-        versionName = "1.0.1"
+        // Deliberately 28 (same as Termux): apps targeting API 29+ run in an
+        // SELinux domain that cannot exec binaries from app-private storage,
+        // which kills PRoot (and its loader) instantly. API 28 apps may exec
+        // from filesDir, which is how every PRoot-on-Android app works.
+        // compileSdk stays 35; we use no APIs whose runtime behavior differs
+        // problematically at target 28 (no notifications/FGS/storage access).
+        targetSdk = 28
+        versionCode = 3
+        versionName = "1.0.2"
 
         // PRoot binaries live in assets/proot/<abi>/proot (see tools/get-proot.sh).
         // Keep them uncompressed so they can be executed after extraction verify.

@@ -75,6 +75,46 @@ object ProotShell {
         }.apply { name = "moth-quick-command" }.start()
     }
 
+    /**
+     * Runs PRoot itself (not under a PTY) to find out why an interactive Arch
+     * session might have died instantly. Blocking — call from a thread.
+     * Returns a short human-readable diagnostic for the terminal/widget.
+     */
+    fun diagnoseProot(context: Context): String {
+        val proot = ArchBootstrap.prootFile(context)
+            ?: return "proot binary missing (assets not bundled?)"
+        val out = StringBuilder()
+        fun attempt(label: String, argv: List<String>, seconds: Long) {
+            try {
+                val pb = ProcessBuilder(argv)
+                    .directory(context.filesDir)
+                    .redirectErrorStream(true)
+                env(context).forEach {
+                    val (k, v) = it.split("=", limit = 2)
+                    pb.environment()[k] = v
+                }
+                val process = pb.start()
+                val text = process.inputStream.bufferedReader().readText()
+                val done = process.waitFor(seconds, TimeUnit.SECONDS)
+                if (!done) process.destroyForcibly()
+                out.append("$label: exit=${if (done) process.exitValue() else "timeout"}")
+                val first = text.lineSequence().firstOrNull()?.trim().orEmpty()
+                if (first.isNotEmpty()) out.append(" — ").append(first.take(160))
+                out.append("\n")
+            } catch (e: Exception) {
+                out.append("$label: FAILED to exec: $e\n")
+            }
+        }
+        attempt("proot --version", listOf(proot.absolutePath, "--version"), 10)
+        if (ArchBootstrap.isReady(context)) {
+            attempt(
+                "proot -r rootfs /bin/true",
+                prootArgs(context, proot) + listOf("/bin/true"), 20
+            )
+        }
+        return out.toString().trim()
+    }
+
     private fun prootArgs(context: Context, proot: java.io.File): List<String> = listOf(
         proot.absolutePath,
         "-0",

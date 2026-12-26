@@ -27,6 +27,9 @@ object ArchBootstrap {
 
     fun rootfsDir(context: Context): File = File(context.filesDir, "arch-rootfs")
 
+    /** Widget customisation JSON; inside Arch it appears at ~/.moth/widget.json. */
+    fun widgetConfigFile(context: Context): File = File(context.filesDir, "moth-widget.json")
+
     private fun marker(context: Context): File = File(rootfsDir(context), ".moth-ready")
 
     fun isReady(context: Context): Boolean =
@@ -80,7 +83,10 @@ object ArchBootstrap {
             "LD_LIBRARY_PATH" to File(prefix, "lib").absolutePath,
             "PROOT_LOADER" to File(prefix, "libexec/proot/loader").absolutePath,
             "PROOT_LOADER_32" to File(prefix, "libexec/proot/loader32").absolutePath,
-            "PROOT_TMP_DIR" to tmpDir.absolutePath
+            "PROOT_TMP_DIR" to tmpDir.absolutePath,
+            // Seccomp acceleration intermittently kills PRoot on some Android
+            // kernels; ptrace-only mode is slower but reliable for a shell.
+            "PROOT_NO_SECCOMP" to "1"
         )
     }
 
@@ -168,8 +174,44 @@ object ArchBootstrap {
         val resolv = File(root, "etc/resolv.conf").toPath()
         try { Files.deleteIfExists(resolv) } catch (_: Exception) {}
         resolv.toFile().writeText("nameserver 1.1.1.1\nnameserver 8.8.8.8\n")
+
+        ensureHelpers(context, root)
+
         File(root, ".moth-extracted").createNewFile()
         marker(context).createNewFile()
+    }
+
+    /**
+     * Installs/updates the in-Arch helpers: ~/.moth/widget.json symlink and
+     * /usr/local/bin/moth-widget + moth-setup-opencode. Idempotent; also
+     * called on app start so rootfses installed by older Moth versions get
+     * backfilled without reinstalling Arch.
+     */
+    fun ensureHelpers(context: Context, root: File = rootfsDir(context)) {
+        // Widget customisation, editable from inside Arch (e.g. by OpenCode):
+        // ~/.moth/widget.json -> /host/moth-widget.json (filesDir is bound at /host).
+        try {
+            val mothDir = File(root, "root/.moth").apply { mkdirs() }
+            val link = File(mothDir, "widget.json").toPath()
+            if (!Files.isSymbolicLink(link)) {
+                Files.deleteIfExists(link)
+                Files.createSymbolicLink(link, Paths.get("/host/moth-widget.json"))
+            }
+        } catch (_: Exception) { /* cosmetic; /host/moth-widget.json still works */ }
+
+        // Helper commands inside Arch: moth-widget (edit widget config) and
+        // moth-setup-opencode (install OpenCode CLI).
+        for (script in listOf("moth-widget", "moth-setup-opencode")) {
+            try {
+                val dest = File(root, "usr/local/bin/$script")
+                dest.parentFile?.mkdirs()
+                context.assets.open("scripts/$script").use { input ->
+                    FileOutputStream(dest).use { input.copyTo(it) }
+                }
+                dest.setExecutable(true, false)
+                try { Os.chmod(dest.absolutePath, 0b111_101_101) } catch (_: Exception) {}
+            } catch (_: Exception) { /* helpers are optional */ }
+        }
     }
 
     private fun download(url: String, dest: File, onProgress: (Long, Long) -> Unit) {
@@ -187,7 +229,7 @@ object ArchBootstrap {
         val total = conn.contentLengthLong
         conn.inputStream.use { input ->
             FileOutputStream(dest).use { output ->
-                val buf = ByteArray(64 * 1024)
+                val buf = ByteArray(256 * 1024)
                 var downloaded = 0L
                 while (true) {
                     val n = input.read(buf)
@@ -202,9 +244,9 @@ object ArchBootstrap {
 
     private fun extractTarGz(tarball: File, destRoot: File) {
         TarArchiveInputStream(
-            GzipCompressorInputStream(BufferedInputStream(FileInputStream(tarball)))
+            GzipCompressorInputStream(BufferedInputStream(FileInputStream(tarball), 256 * 1024))
         ).use { tar ->
-            val buf = ByteArray(64 * 1024)
+            val buf = ByteArray(256 * 1024)
             while (true) {
                 val entry = tar.nextTarEntry ?: break
                 val dest = File(destRoot, entry.name)

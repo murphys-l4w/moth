@@ -22,6 +22,7 @@ import com.termux.view.TerminalViewClient
 import dev.moth.arch.ArchBootstrap
 import dev.moth.arch.ProotShell
 import dev.moth.widget.MothWidgetProvider
+import dev.moth.widget.WidgetConfig
 import dev.moth.widget.WidgetState
 import java.util.Locale
 
@@ -47,7 +48,9 @@ class TerminalActivity : Activity() {
 
     private var session: TerminalSession? = null
     private var ctrlSticky = false
-    private var bannerSent = false
+    private var sessionFinished = false
+    private var sessionIsProot = false
+    private var sessionStartedAt = 0L
     private var lastWidgetSaveMs = 0L
     private var lastWidgetText = ""
 
@@ -89,7 +92,14 @@ class TerminalActivity : Activity() {
         }
         findViewById<FrameLayout>(R.id.terminalContainer).addView(terminalView)
 
+        // Ensure the widget config exists so it can be edited from the terminal,
+        // and backfill in-Arch helpers for rootfses installed by older versions.
+        WidgetConfig.ensureDefault(this)
+        if (ArchBootstrap.isReady(this)) ArchBootstrap.ensureHelpers(this)
+
         findViewById<Button>(R.id.kbButton).setOnClickListener { toggleKeyboard() }
+        findViewById<Button>(R.id.restartButton).setOnClickListener { startSession() }
+        findViewById<Button>(R.id.keyEnter).setOnClickListener { sendEnter() }
         findViewById<Button>(R.id.clearButton).setOnClickListener {
             send("\u001B[H\u001B[2J\u001B[3J")
         }
@@ -186,11 +196,18 @@ class TerminalActivity : Activity() {
 
     // ---------------------------------------------------------------- session
 
-    private fun startSession() {
+    /**
+     * Starts a fresh shell session. With [fallbackDiagnostic] set, forces the
+     * Android-sh fallback and prints the diagnostic (used when PRoot died
+     * instantly, so the user sees why instead of a dead "press Enter").
+     */
+    private fun startSession(fallbackDiagnostic: String? = null) {
         session?.finishIfRunning()
-        bannerSent = false
+        sessionFinished = false
+        sessionStartedAt = System.currentTimeMillis()
 
-        val spec = ProotShell.interactiveSession(this)
+        val spec = if (fallbackDiagnostic == null) ProotShell.interactiveSession(this) else null
+        sessionIsProot = spec != null
         val newSession = if (spec != null) {
             statusText.text = "Arch Linux • PRoot • ${ArchBootstrap.abi()}"
             WidgetState.save(this, WidgetState.lines(this), status = "Arch Linux")
@@ -202,10 +219,19 @@ class TerminalActivity : Activity() {
             }
             // Banner is printed by the shell itself (process output), not fed
             // back as stdin commands.
-            val fallbackCmd =
-                "echo '  Moth - Arch not installed yet.'; " +
-                    "echo '  Tap Download & install for real pacman/bash.'; " +
-                    "exec /system/bin/sh -i"
+            fun echoLine(text: String): String =
+                "echo '" + text.replace("'", "'\\''") + "'; "
+            val fallbackCmd = buildString {
+                if (fallbackDiagnostic != null) {
+                    append(echoLine("  Moth - Arch (PRoot) exited immediately. Diagnostic:"))
+                    fallbackDiagnostic.lines().take(4).forEach { append(echoLine("  $it")) }
+                    append(echoLine("  Tap ↻ Restart (top bar) to try Arch again."))
+                } else {
+                    append(echoLine("  Moth - Arch not installed yet."))
+                    append(echoLine("  Tap Download & install for real pacman/bash."))
+                }
+                append("exec /system/bin/sh -i")
+            }
             TerminalSession(
                 "/system/bin/sh", filesDir.absolutePath,
                 arrayOf("sh", "-c", fallbackCmd), env.entries.map { "${it.key}=${it.value}" }.toTypedArray(),
@@ -220,6 +246,15 @@ class TerminalActivity : Activity() {
     private fun send(text: String) {
         val bytes = text.toByteArray(Charsets.UTF_8)
         session?.write(bytes, 0, bytes.size)
+    }
+
+    /**
+     * Enter key (extra-keys row or soft/physical keyboard): sends CR to a live
+     * session, or restarts a finished one — the terminal library's own
+     * "[Process completed - press Enter]" dead-end, handled properly.
+     */
+    private fun sendEnter() {
+        if (sessionFinished) startSession() else send("\r")
     }
 
     private fun toggleKeyboard() {
@@ -261,8 +296,26 @@ class TerminalActivity : Activity() {
 
         override fun onTitleChanged(changedSession: TerminalSession) = Unit
         override fun onSessionFinished(finishedSession: TerminalSession) {
-            WidgetState.save(this@TerminalActivity, WidgetState.lines(this@TerminalActivity), status = "session ended — tap to reopen")
+            sessionFinished = true
+            val exitCode = try { finishedSession.exitStatus } catch (_: Exception) { -1 }
+            val msg = "session ended (code $exitCode) — ⏎ Enter or ↻ to restart"
+            statusText.text = msg
+            WidgetState.save(this@TerminalActivity, WidgetState.lines(this@TerminalActivity), status = msg)
             MothWidgetProvider.updateAll(this@TerminalActivity)
+
+            // PRoot dying within seconds of launch means it never really
+            // started (exec/seccomp/bind failure). Diagnose it and drop to a
+            // working sh that prints the reason, instead of a dead terminal.
+            val livedMs = System.currentTimeMillis() - sessionStartedAt
+            if (sessionIsProot && livedMs < 8_000) {
+                Thread {
+                    val diagnostic = ProotShell.diagnoseProot(this@TerminalActivity)
+                    Log.e("Moth", "PRoot session died fast (code=$exitCode, ${livedMs}ms): $diagnostic")
+                    runOnUiThread {
+                        if (sessionFinished) startSession(diagnostic)
+                    }
+                }.apply { name = "moth-proot-diagnose" }.start()
+            }
         }
 
         override fun onCopyTextToClipboard(sess: TerminalSession, text: String) {
@@ -304,6 +357,10 @@ class TerminalActivity : Activity() {
         override fun copyModeChanged(copyMode: Boolean) = Unit
 
         override fun onKeyDown(keyCode: Int, e: KeyEvent, session: TerminalSession): Boolean {
+            if (sessionFinished && keyCode == KeyEvent.KEYCODE_ENTER) {
+                startSession()
+                return true
+            }
             if (ctrlSticky && keyCode != KeyEvent.KEYCODE_CTRL_LEFT && keyCode != KeyEvent.KEYCODE_CTRL_RIGHT) {
                 ctrlSticky = false
                 findViewById<Button>(R.id.keyCtrl).text = "CTRL"
@@ -320,6 +377,10 @@ class TerminalActivity : Activity() {
         override fun readFnKey(): Boolean = false
 
         override fun onCodePoint(codePoint: Int, ctrlDown: Boolean, session: TerminalSession): Boolean {
+            if (sessionFinished && (codePoint == '\n'.code || codePoint == '\r'.code)) {
+                startSession()
+                return true
+            }
             if (ctrlSticky) {
                 ctrlSticky = false
                 findViewById<Button>(R.id.keyCtrl).text = "CTRL"
