@@ -81,6 +81,8 @@ class StoreActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
         }
         titleView = SettingsUi.text(this, "store", 26f, theme.dim).apply {
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
             setOnClickListener {
                 if (detailWidget != null) closeDetail()
