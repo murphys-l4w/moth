@@ -128,7 +128,7 @@ class SettingsActivity : Activity() {
         // Permissions
         val (permissionsRow, permissionsSub) = SettingsUi.rowCard(this, theme, "permissions", permissionsText())
         permissionsSubtitle = permissionsSub
-        permissionsRow.setOnClickListener { openAppDetails() }
+        permissionsRow.setOnClickListener { showPermissionsDialog() }
         root.addView(permissionsRow)
 
         // Android settings
@@ -327,7 +327,7 @@ class SettingsActivity : Activity() {
                     // marker lives inside the rootfs; make sure no stale state remains
                     runOnUiThread {
                         if (isDestroyed) return@runOnUiThread
-                        WidgetState.save(this, "Moth — terminal flavour of Arch Linux\n\nArch removed. Tap to open terminal.", status = "no Arch installed")
+                        WidgetState.save(this, 0, "Moth — terminal flavour of Arch Linux\n\nArch removed. Tap to open terminal.", status = "no Arch installed")
                         dev.moth.widget.MothWidgetProvider.updateAll(this)
                         MothSession.restart()
                         linuxSubtitle?.text = linuxSubtitleText()
@@ -458,6 +458,20 @@ class SettingsActivity : Activity() {
             .setTitle("licenses")
             .setView(view)
             .setPositiveButton("close", null)
+            .show()
+    }
+
+    private fun showPermissionsDialog() {
+        AlertDialog.Builder(this)
+            .setTitle("permissions & battery")
+            .setMessage(
+                "On Samsung One UI, the live widget can freeze because the system puts Moth to sleep. " +
+                    "Fix: Android Settings → Battery → Background usage limits → remove Moth from " +
+                    "\"Sleeping apps\" / \"Deep sleeping apps\" (or set Moth battery to Unrestricted). " +
+                    "Moth also runs a small foreground service while a terminal session is active so the shell stays alive."
+            )
+            .setPositiveButton("app settings") { _, _ -> openAppDetails() }
+            .setNegativeButton("cancel", null)
             .show()
     }
 

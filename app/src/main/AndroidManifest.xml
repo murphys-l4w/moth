@@ -5,6 +5,8 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- In-app updates: handed to the system installer (user confirms). -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Keeps shell sessions alive against OEM battery killers (One UI sleeping apps). -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
 
     <application
         android:allowBackup="false"
@@ -74,6 +76,16 @@
             <meta-data
                 android:name="android.service.wallpaper"
                 android:resource="@xml/wallpaper" />
+        </service>
+
+        <!-- Keeps shell sessions alive against OEM battery killers (One UI sleeping apps). -->
+        <service
+            android:name=".MothSessionService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Interactive terminal sessions that must survive OEM background-kill policies so home-screen widgets stay live" />
         </service>
 
         <!-- Shares downloaded update APKs with the system installer. -->

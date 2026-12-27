@@ -91,7 +91,7 @@ class TerminalActivity : Activity() {
         MothSession.stateListener = { refreshUi() }
         MothSession.attachView(terminalView)
         refreshUi()
-        dev.moth.arch.ProotShell.runWidgetContentIfStale(this, 60_000)
+        dev.moth.arch.ProotShell.runWidgetContentIfStale(this, MothSession.activeSlot, 60_000)
 
         findViewById<Button>(R.id.settingsButton).setOnClickListener {
             startActivity(android.content.Intent(this, SettingsActivity::class.java))
@@ -99,6 +99,18 @@ class TerminalActivity : Activity() {
         findViewById<View>(R.id.extraKeysRow).visibility =
             if (MothSettings.showExtraKeys) View.VISIBLE else View.GONE
         applyTheme()
+        // Header/extra-key buttons must not take focus: Android's initial
+        // focus assignment would land on the first button (gear), so a
+        // hardware/IME Enter "clicks" it instead of typing in the terminal.
+        // Taps still work — clickable does not require focusable.
+        fun unfocusButtons(v: View) {
+            if (v is Button) v.isFocusable = false
+            if (v is android.view.ViewGroup) for (i in 0 until v.childCount) unfocusButtons(v.getChildAt(i))
+        }
+        unfocusButtons(findViewById<View>(android.R.id.content))
+        // Tabs after applyTheme: its walk recolors every TextView, which
+        // would wash out the active tab chip (white text on white pill).
+        rebuildTabs()
         findViewById<Button>(R.id.kbButton).setOnClickListener { toggleKeyboard() }
         findViewById<Button>(R.id.restartButton).setOnClickListener { MothSession.restart() }
         findViewById<Button>(R.id.updateButton).setOnClickListener { checkForUpdates(force = true) }
@@ -139,7 +151,14 @@ class TerminalActivity : Activity() {
             MothSession.attachView(terminalView)
         }
         refreshUi()
-        terminalView.requestFocus()
+        // Post: direct requestFocus races initial-focus assignment to header
+        // buttons. Also explicitly show the IME (like Termux): focus alone
+        // doesn't reliably establish the input connection on all OEMs.
+        terminalView.post {
+            terminalView.requestFocus()
+            val imm = getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager
+            imm.showSoftInput(terminalView, InputMethodManager.SHOW_FORCED)
+        }
     }
 
     override fun onDestroy() {
@@ -152,6 +171,92 @@ class TerminalActivity : Activity() {
         if (isDestroyed) return
         statusText.text = MothSession.lastStatus
         ctrlButton.text = if (MothSession.ctrlSticky) "CTRL●" else "CTRL"
+        val sig = MothSession.knownSlots().joinToString(",") + "|" + MothSession.activeSlot
+        if (sig != lastTabsSig) rebuildTabs()
+    }
+
+    private var lastTabsSig = ""
+
+    /** Session tab strip: one chip per live shell, + for a new tab, long-press to close. */
+    private fun rebuildTabs() {
+        val row = findViewById<android.widget.LinearLayout>(R.id.tabRow) ?: return
+        val theme = MothSettings.theme(this)
+        val known = MothSession.knownSlots()
+        val sig = known.joinToString(",") + "|" + MothSession.activeSlot
+        lastTabsSig = sig
+        row.removeAllViews()
+        for (slot in known) {
+            val active = slot == MothSession.activeSlot
+            val chip = SettingsUi.text(
+                this, "${if (active) "● " else ""}tab ${slot + 1}", 13f,
+                if (active) theme.bg else theme.dim, bold = active
+            ).apply {
+                gravity = android.view.Gravity.CENTER
+                isFocusable = false
+                setPadding(SettingsUi.dp(this@TerminalActivity, 12), SettingsUi.dp(this@TerminalActivity, 7),
+                    SettingsUi.dp(this@TerminalActivity, 12), SettingsUi.dp(this@TerminalActivity, 7))
+                background = SettingsUi.rounded(
+                    this@TerminalActivity,
+                    color = if (active) theme.fg else theme.surface,
+                    radiusDp = 14,
+                    strokeColor = if (active) null else 0xFF3D3D3D.toInt()
+                )
+                layoutParams = android.widget.LinearLayout.LayoutParams(
+                    android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+                    android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { marginEnd = SettingsUi.dp(this@TerminalActivity, 8) }
+                setOnClickListener {
+                    MothSession.switchTo(slot)
+                    rebuildTabs()
+                    refreshUi()
+                }
+                setOnLongClickListener {
+                    if (slot == 0) {
+                        android.widget.Toast.makeText(
+                            this@TerminalActivity, "The main tab can't be closed", android.widget.Toast.LENGTH_SHORT
+                        ).show()
+                        true
+                    } else {
+                        android.app.AlertDialog.Builder(this@TerminalActivity)
+                            .setTitle("Close tab ${slot + 1}?")
+                            .setMessage("Its shell and per-widget state will be cleared. A widget bound to it falls back to the main tab.")
+                            .setPositiveButton("close tab") { _, _ ->
+                                MothSession.closeSlot(slot)
+                                MothWidgetProvider.updateAll(this@TerminalActivity)
+                                rebuildTabs()
+                                refreshUi()
+                            }
+                            .setNegativeButton("cancel", null)
+                            .show()
+                        true
+                    }
+                }
+            }
+            row.addView(chip)
+        }
+        if (known.size < 8) {
+            val plus = SettingsUi.text(this, "+ new tab", 13f, theme.dim).apply {
+                gravity = android.view.Gravity.CENTER
+                isFocusable = false
+                setPadding(SettingsUi.dp(this@TerminalActivity, 12), SettingsUi.dp(this@TerminalActivity, 7),
+                    SettingsUi.dp(this@TerminalActivity, 12), SettingsUi.dp(this@TerminalActivity, 7))
+                background = SettingsUi.rounded(this@TerminalActivity, theme.surface, 14,
+                    strokeColor = 0xFF3D3D3D.toInt())
+                layoutParams = android.widget.LinearLayout.LayoutParams(
+                    android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+                    android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+                )
+                setOnClickListener {
+                    val next = (known.maxOrNull() ?: 0) + 1
+                    if (next <= 7) {
+                        MothSession.switchTo(next)
+                        rebuildTabs()
+                        refreshUi()
+                    }
+                }
+            }
+            row.addView(plus)
+        }
     }
 
     // ------------------------------------------------------------------ setup
@@ -253,7 +358,7 @@ class TerminalActivity : Activity() {
                     window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                     if (isDestroyed) return@runOnUiThread
                     refreshInstallCard()
-                    WidgetState.save(this, "Arch Linux installed.\nStarting bash…", status = "Arch Linux")
+                    WidgetState.save(this, MothSession.activeSlot, "Arch Linux installed.\nStarting bash…", status = "Arch Linux")
                     MothWidgetProvider.updateAll(this)
                     MothSession.restart() // replaces the /system/bin/sh fallback
                 }

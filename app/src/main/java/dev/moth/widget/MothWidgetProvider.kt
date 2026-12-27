@@ -41,27 +41,39 @@ class MothWidgetProvider : AppWidgetProvider() {
 
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
         ids.forEach { updateOne(context, manager, it) }
-        // Store widgets with a content command refresh their body here too.
-        ProotShell.runWidgetContentIfStale(context, 300_000)
+        // Each widget instance has its own slot/tab: refresh content per slot.
+        ids.map { slotFor(context, it) }.distinct().forEach { slot ->
+            ProotShell.runWidgetContentIfStale(context, slot, 300_000)
+        }
+    }
+
+    override fun onDeleted(context: Context, appWidgetIds: IntArray) {
+        val prefs = context.applicationContext
+            .getSharedPreferences("moth_widgets", Context.MODE_PRIVATE)
+        val edit = prefs.edit()
+        appWidgetIds.forEach { edit.remove("w_$it") }
+        edit.apply()
+        super.onDeleted(context, appWidgetIds)
     }
 
     override fun onReceive(context: Context, intent: Intent) {
         super.onReceive(context, intent)
+        val slot = intent.getIntExtra(EXTRA_SLOT, 0)
         when (intent.action) {
             ACTION_QUICK_COMMAND -> {
                 val command = intent.getStringExtra(EXTRA_COMMAND) ?: return
                 // Keep the process alive until the command finishes.
                 val pending = goAsync()
-                ProotShell.runQuickCommand(context, command) {
+                ProotShell.runQuickCommand(context, slot, command) {
                     updateAll(context)
                     pending.finish()
                 }
             }
             ACTION_REFRESH -> {
-                val command = WidgetConfig.load(context).contentCommand.trim()
+                val command = WidgetConfig.loadForSlot(context, slot).contentCommand.trim()
                 if (command.isNotBlank()) {
                     val pending = goAsync()
-                    ProotShell.runWidgetContent(context, command) {
+                    ProotShell.runWidgetContent(context, slot, command) {
                         updateAll(context)
                         pending.finish()
                     }
@@ -76,6 +88,27 @@ class MothWidgetProvider : AppWidgetProvider() {
         const val ACTION_QUICK_COMMAND = "dev.moth.action.WIDGET_QUICK_COMMAND"
         const val ACTION_REFRESH = "dev.moth.action.WIDGET_REFRESH"
         const val EXTRA_COMMAND = "command"
+        const val EXTRA_SLOT = "slot"
+
+        /**
+         * Maps a home-screen widget instance to its own terminal slot/tab.
+         * First widget gets slot 0 (the main tab); additional widgets get
+         * the lowest free slot (max 8, then slot 0 is shared). Persisted so
+         * a widget keeps its tab across reboots/updates.
+         */
+        fun slotFor(context: Context, widgetId: Int): Int {
+            val prefs = context.applicationContext
+                .getSharedPreferences("moth_widgets", Context.MODE_PRIVATE)
+            val key = "w_$widgetId"
+            prefs.getInt(key, -1).let { if (it >= 0) return it }
+            val used = prefs.all.keys
+                .filter { it.startsWith("w_") }
+                .mapNotNull { prefs.getInt(it, -1).takeIf { v -> v >= 0 } }
+                .toSet()
+            val slot = (0..7).firstOrNull { it !in used } ?: 0
+            prefs.edit().putInt(key, slot).apply()
+            return slot
+        }
 
         const val CMD_FASTFETCH =
             "(command -v fastfetch >/dev/null && fastfetch) || " +
@@ -109,10 +142,12 @@ class MothWidgetProvider : AppWidgetProvider() {
 
         private fun minimalUpdate(context: Context, manager: AppWidgetManager, widgetId: Int) {
             val views = RemoteViews(context.packageName, R.layout.widget_moth)
-            views.setTextViewText(R.id.widgetTerminal, WidgetState.lines(context))
-            views.setTextViewText(R.id.widgetStatus, WidgetState.status(context))
+            val slot = slotFor(context, widgetId)
+            views.setTextViewText(R.id.widgetTerminal, WidgetState.lines(context, slot))
+            views.setTextViewText(R.id.widgetStatus, WidgetState.status(context, slot))
             val openIntent = Intent(context, MiniTerminalActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                putExtra(EXTRA_SLOT, slot)
             }
             val open = PendingIntent.getActivity(
                 context, widgetId * 10 + 1, openIntent,
@@ -125,9 +160,11 @@ class MothWidgetProvider : AppWidgetProvider() {
 
         private fun updateOneFull(context: Context, manager: AppWidgetManager, widgetId: Int) {
             val views = RemoteViews(context.packageName, R.layout.widget_moth)
+            // This widget's own tab/session slot (persisted per widget instance).
+            val slot = slotFor(context, widgetId)
             // Re-read every update: edits to ~/.moth/widget.json (from the Arch
             // terminal / OpenCode) apply live, no app restart needed.
-            val cfg = WidgetConfig.load(context)
+            val cfg = WidgetConfig.loadForSlot(context, slot)
 
             // NOTE: no reflection padding setters — some launchers (Samsung)
             // fail the whole widget bind on reflective RemoteViews actions
@@ -136,8 +173,8 @@ class MothWidgetProvider : AppWidgetProvider() {
 
             // Face resolution: terminal (default) / clock / sysinfo.
             var titleText = cfg.title
-            var statusText = cfg.statusPrefix + WidgetState.status(context)
-            var terminalText = WidgetState.lines(context)
+            var statusText = cfg.statusPrefix + WidgetState.status(context, slot)
+            var terminalText = WidgetState.lines(context, slot)
             var terminalSize = cfg.terminalTextSizeSp
             var hideCommandButtons = false
             when (cfg.face) {
@@ -155,14 +192,14 @@ class MothWidgetProvider : AppWidgetProvider() {
                 else -> {
                     // Terminal face with a store content command: body is the
                     // command's last output, status shows when it ran.
-                    val stored = WidgetState.contentLines(context)
+                    val stored = WidgetState.contentLines(context, slot)
                     if (cfg.contentCommand.isNotBlank() && !stored.isNullOrBlank()) {
                         terminalText = stored
-                        val updated = WidgetState.contentUpdatedAt(context)
+                        val updated = WidgetState.contentUpdatedAt(context, slot)
                         statusText = if (updated > 0) {
                             "updated " + SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(updated))
                         } else {
-                            WidgetState.status(context)
+                            WidgetState.status(context, slot)
                         }
                     }
                 }
@@ -219,7 +256,7 @@ class MothWidgetProvider : AppWidgetProvider() {
                     views.setTextViewText(id, button.first)
                     views.setOnClickPendingIntent(
                         id,
-                        broadcast(context, widgetId * 10 + 2 + index, button.second)
+                        broadcast(context, widgetId * 10 + 2 + index, slot, button.second)
                     )
                 }
             }
@@ -228,6 +265,7 @@ class MothWidgetProvider : AppWidgetProvider() {
             // no full-screen activity switch (stateVisible IME in manifest).
             val openIntent = Intent(context, MiniTerminalActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                putExtra(EXTRA_SLOT, slot)
             }
             val open = PendingIntent.getActivity(
                 context, widgetId * 10 + 1, openIntent,
@@ -240,6 +278,7 @@ class MothWidgetProvider : AppWidgetProvider() {
 
             val refreshIntent = Intent(context, MothWidgetProvider::class.java).apply {
                 action = ACTION_REFRESH
+                putExtra(EXTRA_SLOT, slot)
             }
             views.setOnClickPendingIntent(
                 R.id.widgetRefresh,
@@ -425,10 +464,11 @@ class MothWidgetProvider : AppWidgetProvider() {
             return bitmap
         }
 
-        private fun broadcast(context: Context, requestCode: Int, command: String): PendingIntent {
+        private fun broadcast(context: Context, requestCode: Int, slot: Int, command: String): PendingIntent {
             val intent = Intent(context, MothWidgetProvider::class.java).apply {
                 action = ACTION_QUICK_COMMAND
                 putExtra(EXTRA_COMMAND, command)
+                putExtra(EXTRA_SLOT, slot)
             }
             return PendingIntent.getBroadcast(
                 context, requestCode, intent,

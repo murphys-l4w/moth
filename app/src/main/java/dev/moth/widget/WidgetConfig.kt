@@ -108,7 +108,57 @@ data class WidgetConfig(
         fun load(context: Context): WidgetConfig {
             val file = ensureDefault(context)
             return try {
-                val json = JSONObject(file.readText())
+                parse(JSONObject(file.readText()))
+            } catch (_: Exception) {
+                WidgetConfig()
+            }
+        }
+
+        /** Keys a per-slot overlay may override (face/content/buttons per widget tab). */
+        private val OVERLAY_KEYS = listOf(
+            "face", "contentCommand", "quickButtons", "title", "openLabel",
+            "statusPrefix", "showClock", "showQuickButtons",
+            "terminalTextSizeSp", "terminalLines", "wallpaperEnabled"
+        )
+
+        private fun slotPrefs(context: Context) =
+            context.applicationContext.getSharedPreferences("moth_slots", Context.MODE_PRIVATE)
+
+        /** Effective config for a widget slot: global file + that slot's overlay patch. */
+        fun loadForSlot(context: Context, slot: Int): WidgetConfig {
+            if (slot <= 0) return load(context)
+            return try {
+                val base = JSONObject(ensureDefault(context).readText())
+                val overlayStr = slotPrefs(context).getString("overlay_$slot", null)
+                    ?: return load(context)
+                val overlay = JSONObject(overlayStr)
+                for (k in OVERLAY_KEYS) if (overlay.has(k)) base.put(k, overlay.opt(k))
+                parse(base)
+            } catch (_: Exception) {
+                load(context)
+            }
+        }
+
+        /** Merges [patch] (whitelisted keys only) into a slot's overlay. */
+        fun saveOverlay(context: Context, slot: Int, patch: JSONObject) {
+            if (slot <= 0) return
+            val prefs = slotPrefs(context)
+            val existing = try {
+                JSONObject(prefs.getString("overlay_$slot", null) ?: "{}")
+            } catch (_: Exception) {
+                JSONObject()
+            }
+            for (k in OVERLAY_KEYS) if (patch.has(k)) existing.put(k, patch.opt(k))
+            prefs.edit().putString("overlay_$slot", existing.toString()).apply()
+        }
+
+        fun clearOverlay(context: Context, slot: Int) {
+            if (slot <= 0) return
+            slotPrefs(context).edit().remove("overlay_$slot").apply()
+        }
+
+        fun parse(json: JSONObject): WidgetConfig {
+            return try {
                 val defaults = WidgetConfig()
                 var cfg = defaults
                 cfg = cfg.copy(

@@ -34,7 +34,7 @@
             android:layout_weight="1"
             android:ellipsize="end"
             android:fontFamily="monospace"
-            android:maxLines="2"
+            android:maxLines="1"
             android:text="Arch Linux"
             android:textColor="@color/moth_dim"
             android:textSize="11sp" />
@@ -212,6 +212,24 @@
             android:text="Download &amp; install"
             android:textColor="#000000" />
     </LinearLayout>
+
+    <!-- Session tabs: one shell per widget/tab. Built in code. -->
+    <HorizontalScrollView
+        android:id="@+id/tabScroll"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:scrollbars="none">
+
+        <LinearLayout
+            android:id="@+id/tabRow"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:paddingStart="12dp"
+            android:paddingTop="6dp"
+            android:paddingEnd="12dp"
+            android:paddingBottom="2dp" />
+    </HorizontalScrollView>
 
     <!-- The interactive terminal (Termux TerminalView, created in code and added here) -->
     <FrameLayout

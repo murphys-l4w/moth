@@ -13,6 +13,7 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import com.termux.view.TerminalView
+import dev.moth.widget.MothWidgetProvider
 import dev.moth.widget.WidgetConfig
 
 /**
@@ -67,12 +68,17 @@ class MiniTerminalActivity : Activity() {
         findViewById<FrameLayout>(R.id.miniTerminalContainer).addView(terminalView)
 
         MothSession.stateListener = { refreshUi() }
-        MothSession.attachView(terminalView)
+        // This mini surface belongs to the widget instance that opened it:
+        // show that widget's own tab/session (extra from the provider).
+        val slot = intent.getIntExtra(MothWidgetProvider.EXTRA_SLOT, MothSession.activeSlot)
+        MothSession.stateListener = { refreshUi() }
+        MothSession.attachView(terminalView, slot)
         refreshUi()
-        dev.moth.arch.ProotShell.runWidgetContentIfStale(this, 60_000)
+        dev.moth.arch.ProotShell.runWidgetContentIfStale(this, slot, 60_000)
 
         findViewById<View>(R.id.miniExtraKeysRow).visibility =
             if (MothSettings.showExtraKeys) View.VISIBLE else View.GONE
+        findViewById<Button>(R.id.miniTabsButton).setOnClickListener { showTabsDialog() }
         findViewById<Button>(R.id.miniSettingsButton).setOnClickListener {
             startActivity(Intent(this, SettingsActivity::class.java))
         }
@@ -100,6 +106,13 @@ class MiniTerminalActivity : Activity() {
             }
             false
         }
+
+        // Buttons must not steal focus from the terminal (see TerminalActivity).
+        fun unfocusButtons(v: View) {
+            if (v is Button) v.isFocusable = false
+            if (v is android.view.ViewGroup) for (i in 0 until v.childCount) unfocusButtons(v.getChildAt(i))
+        }
+        unfocusButtons(findViewById<View>(R.id.miniRoot))
 
         findViewById<View>(R.id.miniSpacer).setOnClickListener { finish() }
         findViewById<Button>(R.id.miniCloseButton).setOnClickListener { finish() }
@@ -130,7 +143,7 @@ class MiniTerminalActivity : Activity() {
         terminalView.requestFocus()
         terminalView.post {
             val imm = getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager
-            imm.showSoftInput(terminalView, InputMethodManager.SHOW_IMPLICIT)
+            imm.showSoftInput(terminalView, InputMethodManager.SHOW_FORCED)
         }
     }
 
@@ -141,13 +154,35 @@ class MiniTerminalActivity : Activity() {
             MothSession.attachView(terminalView)
         }
         refreshUi()
-        terminalView.requestFocus()
+        terminalView.post {
+            terminalView.requestFocus()
+            val imm = getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager
+            imm.showSoftInput(terminalView, InputMethodManager.SHOW_FORCED)
+        }
     }
 
     override fun onDestroy() {
         super.onDestroy()
         MothSession.detachView(terminalView)
         // Note: session intentionally NOT finished — it keeps running.
+    }
+
+    /** Switch this mini surface to another widget's tab/session. */
+    private fun showTabsDialog() {
+        val known = MothSession.knownSlots()
+        val labels = known.map { slot ->
+            val marker = if (slot == MothSession.activeSlot) "● " else ""
+            val cfg = dev.moth.widget.WidgetConfig.loadForSlot(this, slot)
+            "$marker tab ${slot + 1} · ${cfg.title.take(18)}"
+        }.toTypedArray()
+        android.app.AlertDialog.Builder(this)
+            .setTitle("terminal tabs")
+            .setItems(labels) { _, which ->
+                MothSession.switchTo(known[which])
+                refreshUi()
+            }
+            .setNegativeButton("cancel", null)
+            .show()
     }
 
     private fun refreshUi() {

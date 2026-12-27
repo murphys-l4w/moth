@@ -38,8 +38,19 @@ full-screen terminal). Quick buttons (`fastfetch`, `pacman -Q`) run
 headlessly inside Arch and stream their output back to the widget without
 even opening the app.
 
-One shared session (`MothSession`) backs both surfaces, so the shell keeps
-running while you're back on the home screen.
+One shared session manager (`MothSession`) backs both surfaces, so shells
+keep running while you're back on the home screen. **Every widget instance
+gets its own slot/tab** (own session, own content, own quick buttons):
+tap a widget to open its tab in the mini terminal, switch tabs from the
+mini's ▦ menu or the full terminal's tab strip (+ creates a tab,
+long-press closes it). Applying a store pack from a widget's mini
+customizes that widget's tab only.
+
+**Samsung One UI:** the live widget depends on the app process staying
+alive. Moth runs a small foreground service while a session is active, but
+One UI may still sleep it — if the widget freezes, remove Moth from
+Settings → Battery → Background usage limits → Sleeping/Deep sleeping apps
+(or set battery to Unrestricted).
 
 ## Settings — make it yours
 

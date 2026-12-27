@@ -189,6 +189,36 @@ object StoreManager {
             MothSettings.PRESETS.firstOrNull { it.name.equals(presetName, ignoreCase = true) }
                 ?.let { MothSettings.applyPreset(context, it) }
         }
+        val slot = dev.moth.MothSession.activeSlot
+        if (slot > 0) {
+            // Per-widget tab: overlay the pack onto this slot only, leaving
+            // the main tab and other widgets untouched.
+            val patch = JSONObject()
+            for (key in ALLOWED_KEYS) {
+                if (!widget.config.has(key)) continue
+                val value = widget.config.opt(key)
+                val sanitized: Any? = when (value) {
+                    is String -> value.take(if (key == "quickButtons") 300 else 160)
+                    is JSONArray -> sanitizeButtons(value)
+                    else -> value
+                }
+                if (sanitized != null) patch.put(key, sanitized)
+            }
+            if (!widget.config.has("face") && widget.face.isNotBlank()) {
+                patch.put("face", widget.face)
+            }
+            dev.moth.widget.WidgetConfig.saveOverlay(context, slot, patch)
+            MothWidgetProvider.updateAll(context)
+            markInstalled(context, widget.id)
+            val effCmd = dev.moth.widget.WidgetConfig.loadForSlot(context, slot).contentCommand.trim()
+            if (effCmd.isNotBlank()) {
+                dev.moth.arch.ProotShell.runWidgetContent(context, slot, effCmd) {
+                    MothWidgetProvider.updateAll(context)
+                }
+            }
+            return
+        }
+        // Slot 0 (main tab): merge into the global config file as before.
         // Start from the current config file so unmentioned keys survive.
         val file = ArchBootstrap.widgetConfigFile(context)
         val current = try {
@@ -217,7 +247,7 @@ object StoreManager {
         // Real widgets do things: run their content command now.
         val cmd = current.optString("contentCommand").trim()
         if (cmd.isNotBlank()) {
-            dev.moth.arch.ProotShell.runWidgetContent(context, cmd) {
+            dev.moth.arch.ProotShell.runWidgetContent(context, 0, cmd) {
                 MothWidgetProvider.updateAll(context)
             }
         }

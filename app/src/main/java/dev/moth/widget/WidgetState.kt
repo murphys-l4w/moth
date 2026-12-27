@@ -3,55 +3,65 @@ package dev.moth.widget
 import android.content.Context
 
 /**
- * Tiny persistent store shared between TerminalActivity (writes live snapshots)
- * and MothWidgetProvider (renders them in RemoteViews).
+ * Tiny persistent store shared between the terminal sessions (write live
+ * snapshots) and MothWidgetProvider (renders them in RemoteViews).
  *
- * This is the bridge that makes the widget "live" on stock launchers: the
- * interactive session keeps saving its last screenful here, and the widget
- * re-renders it. The widget itself can never host a real TerminalView.
+ * Slot-aware (multi-tab): slot 0 is the main/legacy tab (unsuffixed keys,
+ * so existing installs migrate seamlessly); every additional widget tab
+ * gets its own lines/status/content under suffixed keys. Each home-screen
+ * widget instance maps to a slot (see MothWidgetProvider.slotFor) and shows
+ * that slot's own session — widgets are independent tabs, not mirrors.
  */
 object WidgetState {
 
     private const val PREFS = "moth_widget"
-    private const val KEY_LINES = "lines"
-    private const val KEY_STATUS = "status"
-    private const val KEY_UPDATED = "updated_at"
 
-    fun lines(context: Context): String =
-        prefs(context).getString(KEY_LINES, null) ?: defaultLines(context)
+    private fun key(base: String, slot: Int): String =
+        if (slot <= 0) base else "${base}_$slot"
 
-    fun status(context: Context): String =
-        prefs(context).getString(KEY_STATUS, null) ?: "Arch Linux"
+    fun lines(context: Context, slot: Int = 0): String =
+        prefs(context).getString(key("lines", slot), null) ?: defaultLines(context, slot)
 
-    // -- widget content-command output (store widgets) ----------------------
+    fun status(context: Context, slot: Int = 0): String =
+        prefs(context).getString(key("status", slot), null) ?: "Arch Linux"
 
-    private const val KEY_CONTENT_LINES = "content_lines"
-    private const val KEY_CONTENT_UPDATED = "content_updated_at"
-
-    fun contentLines(context: Context): String? =
-        prefs(context).getString(KEY_CONTENT_LINES, null)
-
-    fun contentUpdatedAt(context: Context): Long =
-        prefs(context).getLong(KEY_CONTENT_UPDATED, 0L)
-
-    fun saveContent(context: Context, lines: String) {
-        prefs(context).edit()
-            .putString(KEY_CONTENT_LINES, lines)
-            .putLong(KEY_CONTENT_UPDATED, System.currentTimeMillis())
-            .apply()
-    }
-
-    fun save(context: Context, lines: String, status: String? = null) {
+    fun save(context: Context, slot: Int = 0, lines: String, status: String? = null) {
         val edit = prefs(context).edit()
-            .putString(KEY_LINES, lines)
-            .putLong(KEY_UPDATED, System.currentTimeMillis())
-        if (status != null) edit.putString(KEY_STATUS, status)
+            .putString(key("lines", slot), lines)
+            .putLong(key("updated_at", slot), System.currentTimeMillis())
+        if (status != null) edit.putString(key("status", slot), status)
         edit.apply()
     }
 
-    private fun defaultLines(context: Context): String =
-        "Moth — terminal flavour of Arch Linux\n" +
-            "\n" +
+    /** Clears a slot's stored state (tab closed). */
+    fun clearSlot(context: Context, slot: Int) {
+        if (slot <= 0) return
+        prefs(context).edit()
+            .remove(key("lines", slot))
+            .remove(key("status", slot))
+            .remove(key("updated_at", slot))
+            .remove(key("content_lines", slot))
+            .remove(key("content_updated_at", slot))
+            .apply()
+    }
+
+    // -- widget content-command output (store widgets), per slot -------------
+
+    fun contentLines(context: Context, slot: Int = 0): String? =
+        prefs(context).getString(key("content_lines", slot), null)
+
+    fun contentUpdatedAt(context: Context, slot: Int = 0): Long =
+        prefs(context).getLong(key("content_updated_at", slot), 0L)
+
+    fun saveContent(context: Context, slot: Int = 0, lines: String) {
+        prefs(context).edit()
+            .putString(key("content_lines", slot), lines)
+            .putLong(key("content_updated_at", slot), System.currentTimeMillis())
+            .apply()
+    }
+
+    private fun defaultLines(context: Context, slot: Int): String =
+        (if (slot > 0) "Moth tab ${slot + 1}\n\n" else "Moth — terminal flavour of Arch Linux\n\n") +
             "Tap to open the terminal.\n" +
             "First run downloads the Arch rootfs (~800 MB)."
 

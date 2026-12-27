@@ -1,15 +1,23 @@
 package dev.moth
 
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.Service
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
+import android.os.Build
 import android.os.Handler
+import android.os.IBinder
 import android.os.Looper
 import android.system.Os
 import android.system.OsConstants
 import android.util.Log
 import android.view.KeyEvent
 import android.view.MotionEvent
+import androidx.core.content.ContextCompat
 import com.termux.terminal.TerminalSession
 import com.termux.terminal.TerminalSessionClient
 import com.termux.terminal.TextStyle
@@ -22,47 +30,56 @@ import dev.moth.widget.WidgetState
 import java.lang.ref.WeakReference
 
 /**
- * Owns the single interactive shell session shared by every terminal surface:
- * the full-screen [TerminalActivity] and the widget's mini terminal
- * ([MiniTerminalActivity]). Activities attach their TerminalView here; the
- * session (and its shell process) outlives individual activities, so going
- * back to the home screen never kills your shell, and the widget-tap mini
- * terminal shows exactly the same session.
+ * Owns the interactive shell sessions, shared by every terminal surface:
+ * the full-screen [TerminalActivity] (with its tab strip) and each
+ * home-screen widget's mini terminal ([MiniTerminalActivity]).
  *
- * Session-death handling: if PRoot dies within seconds of launch, we run a
- * diagnostic and fall back to a working Android sh that prints the reason,
- * instead of stranding the user at the terminal library's
- * "[Process completed - press Enter]" dead-end. Enter (extra key, soft or
- * hardware keyboard) on a finished session restarts it.
+ * Multi-tab model: every slot (0 = main, 1..7 = extra widgets/tabs) has its
+ * OWN shell session, snapshot state and finish/diagnostic handling. The
+ * active slot is whichever surface the user is looking at; widget instances
+ * map to slots in MothWidgetProvider, so two widgets can show two different
+ * live shells (or two different store packs) at once.
+ *
+ * A tiny foreground service keeps the process (and shells) alive against
+ * aggressive OEM battery management (notably Samsung One UI sleeping-apps),
+ * which otherwise freezes the live widget.
  */
 object MothSession {
 
+    /** Per-tab session state. Public because [state] exposes it. */
+    class SlotState {
+        var session: TerminalSession? = null
+        var finished = true
+        var isProot = false
+        var startedAt = 0L
+        var status = "Arch Linux"
+        var lastSaveMs = 0L
+        var lastText = ""
+    }
+
     private var appCtx: Context? = null
+    private val slots = mutableMapOf<Int, SlotState>()
 
     @Volatile
-    var session: TerminalSession? = null
+    var activeSlot = 0
         private set
-
-    @Volatile
-    var finished = true
-        private set
-
-    private var isProot = false
-    private var startedAt = 0L
 
     var ctrlSticky = false
 
-    /** Human-readable state shown in the host activity's status line. */
-    var lastStatus = "Arch Linux"
-        private set
+    /** Display status of the ACTIVE slot (activities render this). */
+    val lastStatus: String
+        get() = slots[activeSlot]?.status ?: "Arch Linux"
 
-    /** Invoked (main thread) whenever status/ctrl state changes. */
+    val session: TerminalSession?
+        get() = slots[activeSlot]?.session
+
+    val finished: Boolean
+        get() = slots[activeSlot]?.finished ?: true
+
+    /** Invoked (main thread) whenever status/ctrl/active-slot state changes. */
     var stateListener: (() -> Unit)? = null
 
     private var viewRef = WeakReference<TerminalView>(null)
-    private var lastSaveMs = 0L
-    private var lastText = ""
-
     private val main = Handler(Looper.getMainLooper())
 
     fun init(context: Context) {
@@ -72,11 +89,22 @@ object MothSession {
 
     fun view(): TerminalView? = viewRef.get()
 
-    /** Attaches a TerminalView (from whichever activity is visible) to the session. */
-    fun attachView(view: TerminalView) {
+    fun state(slot: Int): SlotState = slots.getOrPut(slot) { SlotState() }
+
+    /** Slots that have (or have had) a session/state — for tab strips/dialogs. */
+    fun knownSlots(): List<Int> = (listOf(0) + slots.keys).distinct().sorted()
+
+    fun hasLiveSession(slot: Int): Boolean {
+        val st = slots[slot] ?: return false
+        return st.session != null && !st.finished
+    }
+
+    /** Attaches a TerminalView (from whichever activity is visible) to [slot]'s session. */
+    fun attachView(view: TerminalView, slot: Int = activeSlot) {
         init(view.context)
+        activeSlot = slot
         viewRef = WeakReference(view)
-        val s = ensureSession()
+        val s = ensureSession(slot)
         view.attachSession(s)
         notifyState()
     }
@@ -89,38 +117,38 @@ object MothSession {
     }
 
     /**
-     * Returns the live session, creating one if needed (or if [force], or when
-     * [fallbackDiagnostic] is set — used after a fast PRoot death).
+     * Returns slot's live session, creating one if needed (or if [force], or
+     * when [fallbackDiagnostic] is set — used after a fast PRoot death).
      */
-    fun ensureSession(force: Boolean = false, fallbackDiagnostic: String? = null): TerminalSession {
+    fun ensureSession(
+        slot: Int = activeSlot,
+        force: Boolean = false,
+        fallbackDiagnostic: String? = null
+    ): TerminalSession {
         val ctx = appCtx ?: throw IllegalStateException("MothSession.init() not called")
-        val existing = session
-        if (!force && fallbackDiagnostic == null && existing != null && !finished) return existing
-        if (existing != null && !finished) {
-            // Kill the process group too: SIGKILL to PRoot alone orphans the
-            // traced bash (it keeps running, untraced, on a dead PTY).
-            try {
-                val pid = existing.pid
-                if (pid > 0) Os.kill(-pid, OsConstants.SIGKILL)
-            } catch (_: Exception) { /* not a group leader — finishIfRunning below still applies */
-            }
-            existing.finishIfRunning()
+        val st = state(slot)
+        val existing = st.session
+        if (!force && fallbackDiagnostic == null && existing != null && !st.finished) {
+            if (slot == activeSlot) view()?.attachSession(existing)
+            return existing
+        }
+        if (existing != null && !st.finished) {
+            killSessionProcess(existing)
         }
 
-        finished = false
-        startedAt = System.currentTimeMillis()
+        st.finished = false
+        st.startedAt = System.currentTimeMillis()
+        activeSlot = slot
 
         val spec = if (fallbackDiagnostic == null) ProotShell.interactiveSession(ctx) else null
-        isProot = spec != null
+        st.isProot = spec != null
 
         val newSession = if (spec != null) {
-            setStatus("Arch Linux • PRoot")
+            st.status = "Arch Linux • PRoot"
             TerminalSession(spec.program, spec.cwd, spec.args, spec.env, 2000, sessionClient)
         } else {
-            setStatus(
-                if (fallbackDiagnostic != null) "Android sh — PRoot diagnostic below"
+            st.status = if (fallbackDiagnostic != null) "Android sh — PRoot diagnostic below"
                 else "Android sh (Arch not installed yet)"
-            )
             val env = LinkedHashMap(System.getenv()).apply {
                 put("TERM", "xterm-256color"); put("HOME", ctx.filesDir.absolutePath)
             }
@@ -132,39 +160,59 @@ object MothSession {
             )
         }
 
-        session = newSession
-        view()?.attachSession(newSession)
+        st.session = newSession
+        if (slot == activeSlot) view()?.attachSession(newSession)
+        ensureService(ctx)
         notifyState()
         return newSession
     }
 
-    fun restart() {
-        ensureSession(force = true)
-        view()?.requestFocus()
-    }
-
-    /** Re-reads cursor style pref into the live emulator (Settings change). */
-    fun refreshCursorStyle() {
-        try { session?.emulator?.setCursorStyle() } catch (_: Exception) {}
-    }
-
-    /**
-     * Applies the current theme preset's fg/bg/cursor to the live emulator
-     * palette (and the view background). Needed e.g. for the White theme,
-     * where the library's default white-on-black palette would vanish.
-     */
-    fun applyThemeToEmulator() {
-        val ctx = appCtx ?: return
-        try {
-            val theme = MothSettings.theme(ctx)
-            val emulator = session?.emulator ?: return
-            emulator.mColors.mCurrentColors[TextStyle.COLOR_INDEX_FOREGROUND] = theme.fg
-            emulator.mColors.mCurrentColors[TextStyle.COLOR_INDEX_BACKGROUND] = theme.bg
-            emulator.mColors.mCurrentColors[TextStyle.COLOR_INDEX_CURSOR] = theme.fg
-            emulator.setCursorStyle()
-            view()?.setBackgroundColor(theme.bg)
-        } catch (_: Exception) { /* theme is cosmetic; never break the session for it */
+    /** Switches the active tab to [slot] (creating its session on the visible view). */
+    fun switchTo(slot: Int) {
+        activeSlot = slot
+        val s = ensureSession(slot)
+        view()?.let {
+            it.attachSession(s)
+            // Post the focus request: a direct call races the framework's
+            // initial-focus assignment (which lands on the first header
+            // button — gear — so a later Enter would "click" it).
+            it.post { it.requestFocus() }
         }
+        notifyState()
+    }
+
+    /** Closes a tab: kills its session, clears its widget state + config overlay. */
+    fun closeSlot(slot: Int) {
+        val ctx = appCtx ?: return
+        val st = state(slot)
+        val victim = st.session
+        st.session = null // null first: the late finish callback must be ignored
+        st.finished = true
+        if (victim != null) killSessionProcess(victim)
+        WidgetState.clearSlot(ctx, slot)
+        dev.moth.widget.WidgetConfig.clearOverlay(ctx, slot)
+        if (slot == activeSlot) {
+            activeSlot = 0
+            val s = ensureSession(0)
+            view()?.attachSession(s)
+        }
+        notifyState()
+    }
+
+    private fun killSessionProcess(session: TerminalSession) {
+        // Kill the process group too: SIGKILL to PRoot alone orphans the
+        // traced bash (it keeps running, untraced, on a dead PTY).
+        try {
+            val pid = session.pid
+            if (pid > 0) Os.kill(-pid, OsConstants.SIGKILL)
+        } catch (_: Exception) { /* not a group leader — finishIfRunning below still applies */
+        }
+        session.finishIfRunning()
+    }
+
+    fun restart() {
+        ensureSession(activeSlot, force = true)
+        view()?.let { v -> v.post { v.requestFocus() } }
     }
 
     fun send(text: String) {
@@ -177,14 +225,26 @@ object MothSession {
         if (finished) restart() else send("\r")
     }
 
-    private fun setStatus(status: String) {
-        lastStatus = status
-        notifyState()
+    private fun setStatus(slot: Int, status: String) {
+        state(slot).status = status
+        if (slot == activeSlot) notifyState()
     }
 
     private fun notifyState() {
         stateListener?.invoke()
     }
+
+    /** Keeps the process (and shells) alive against OEM battery killers (One UI sleeping apps). */
+    private fun ensureService(ctx: Context) {
+        try {
+            ContextCompat.startForegroundService(ctx, Intent(ctx, MothSessionService::class.java))
+        } catch (t: Throwable) {
+            Log.w("Moth", "could not start session service", t)
+        }
+    }
+
+    fun slotOf(session: TerminalSession): Int? =
+        slots.entries.firstOrNull { it.value.session === session }?.key
 
     private fun fallbackCommand(diagnostic: String?): String {
         fun echoLine(text: String): String =
@@ -202,21 +262,49 @@ object MothSession {
         }
     }
 
-    /** Mirrors the current screen tail into the widget (throttled). */
-    private fun saveWidgetSnapshot(changed: TerminalSession) {
+    /** Mirrors a slot's screen tail into widget state (throttled, per slot). */
+    private fun saveWidgetSnapshot(slot: Int, changed: TerminalSession) {
         val ctx = appCtx ?: return
+        val st = state(slot)
         val now = System.currentTimeMillis()
-        if (now - lastSaveMs < 800) return
+        if (now - st.lastSaveMs < 800) return
         val emulator = changed.emulator ?: return
         val text = emulator.getSelectedText(0, 0, emulator.mColumns, emulator.mRows)
-        if (text == lastText) return
-        lastSaveMs = now
-        lastText = text
+        if (text == st.lastText) return
+        st.lastSaveMs = now
+        st.lastText = text
 
         val tail = text.lines().filter { it.isNotBlank() }.takeLast(14).joinToString("\n")
         if (tail.isNotBlank()) {
-            WidgetState.save(ctx, tail)
+            WidgetState.save(ctx, slot, tail)
             MothWidgetProvider.updateAll(ctx)
+        }
+    }
+
+    /** Re-reads cursor style pref into every live emulator (Settings change). */
+    fun refreshCursorStyle() {
+        slots.values.forEach {
+            try { it.session?.emulator?.setCursorStyle() } catch (_: Exception) { }
+        }
+    }
+
+    /**
+     * Applies the current theme preset's fg/bg/cursor to every live emulator
+     * palette (and the visible view background).
+     */
+    fun applyThemeToEmulator() {
+        val ctx = appCtx ?: return
+        try {
+            val theme = MothSettings.theme(ctx)
+            for (st in slots.values) {
+                val emulator = st.session?.emulator ?: continue
+                emulator.mColors.mCurrentColors[TextStyle.COLOR_INDEX_FOREGROUND] = theme.fg
+                emulator.mColors.mCurrentColors[TextStyle.COLOR_INDEX_BACKGROUND] = theme.bg
+                emulator.mColors.mCurrentColors[TextStyle.COLOR_INDEX_CURSOR] = theme.fg
+                emulator.setCursorStyle()
+            }
+            view()?.setBackgroundColor(theme.bg)
+        } catch (_: Exception) { /* theme is cosmetic; never break the session for it */
         }
     }
 
@@ -226,36 +314,43 @@ object MothSession {
         override fun onTextChanged(changedSession: TerminalSession) {
             // Required by the Termux client contract: without this the view
             // never repaints and output stays invisible.
-            view()?.onScreenUpdated()
-            saveWidgetSnapshot(changedSession)
+            if (slotOf(changedSession) == activeSlot) view()?.onScreenUpdated()
+            val slot = slotOf(changedSession) ?: return
+            saveWidgetSnapshot(slot, changedSession)
         }
 
         override fun onTitleChanged(changedSession: TerminalSession) = Unit
 
         override fun onSessionFinished(finishedSession: TerminalSession) {
-            // Ignore finishes of replaced sessions: an intentional restart
-            // SIGKILLs the old session, and its late callback must not
-            // clobber the new session's status/state (stale "session ended
-            // (code -9)" stuck on the widget while the new shell runs fine).
-            if (finishedSession !== session) return
-            finished = true
+            // Ignore finishes of replaced sessions: intentional restarts and
+            // tab closes kill the old session, whose late callback must not
+            // clobber the new session's state (the stale
+            // "session ended (code -9)" widget bug).
+            val slot = slotOf(finishedSession) ?: return
+            val st = state(slot)
+            if (finishedSession !== st.session) return
+            st.finished = true
             val ctx = appCtx ?: return
             val exitCode = try { finishedSession.exitStatus } catch (_: Exception) { -1 }
             val msg = "ended (code $exitCode) — ↻ restart"
-            setStatus(msg)
-            WidgetState.save(ctx, WidgetState.lines(ctx), status = msg)
+            setStatus(slot, msg)
+            WidgetState.save(ctx, slot, WidgetState.lines(ctx, slot), status = msg)
             MothWidgetProvider.updateAll(ctx)
 
             // PRoot dying within seconds means it never really started
             // (exec/seccomp/bind failure). Diagnose and drop to a working
-            // sh that prints the reason instead of a dead terminal.
-            val livedMs = System.currentTimeMillis() - startedAt
-            if (isProot && livedMs < 8_000) {
+            // sh that prints the reason instead of a dead terminal — but
+            // only auto-fallback the tab the user is looking at.
+            val livedMs = System.currentTimeMillis() - st.startedAt
+            if (st.isProot && livedMs < 8_000 && slot == activeSlot) {
                 Thread {
                     val diagnostic = ProotShell.diagnoseProot(ctx)
                     Log.e("Moth", "PRoot session died fast (code=$exitCode, ${livedMs}ms): $diagnostic")
                     main.post {
-                        if (finished) ensureSession(fallbackDiagnostic = diagnostic)
+                        val nowState = state(slot)
+                        if (nowState.finished && nowState.session === finishedSession) {
+                            ensureSession(slot, fallbackDiagnostic = diagnostic)
+                        }
                     }
                 }.apply { name = "moth-proot-diagnose" }.start()
             }
@@ -356,4 +451,48 @@ object MothSession {
         }
         override fun logStackTrace(tag: String, e: Exception) { Log.e(tag, "stack", e) }
     }
+}
+
+/**
+ * Keeps the app process (and its shell sessions) important to the system so
+ * OEM battery management (Samsung One UI sleeping/deep-sleeping apps) is far
+ * less likely to freeze the live widget. Started on first session creation;
+ * lives until the process dies.
+ */
+class MothSessionService : Service() {
+
+    override fun onCreate() {
+        super.onCreate()
+        MothSettings.init(this)
+        val channelId = "moth_session"
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val manager = getSystemService(NotificationManager::class.java)
+            manager?.createNotificationChannel(
+                NotificationChannel(channelId, "Terminal session", NotificationManager.IMPORTANCE_LOW)
+            )
+        }
+        val notification: Notification = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            Notification.Builder(this, channelId)
+        } else {
+            @Suppress("DEPRECATION")
+            Notification.Builder(this)
+        }
+            .setContentTitle("Moth terminal running")
+            .setContentText("Your Arch session stays alive in the background")
+            .setSmallIcon(R.mipmap.ic_launcher)
+            .setOngoing(true)
+            .build()
+        try {
+            startForeground(42, notification)
+        } catch (t: Throwable) {
+            // A failed FGS must never take the app down with it (it runs on
+            // the main thread — an uncaught throw here crash-loops the app).
+            Log.w("Moth", "startForeground failed; session service disabled", t)
+            stopSelf()
+        }
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int = START_STICKY
+
+    override fun onBind(intent: Intent?): IBinder? = null
 }
