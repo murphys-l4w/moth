@@ -75,19 +75,50 @@ class MothWidgetProvider : AppWidgetProvider() {
             ids.forEach { updateOne(context, manager, it) }
         }
 
+        /**
+         * The provider must NEVER throw: a crash here makes the launcher
+         * report "Couldn't add widget" and freezes any placed widget.
+         * Full rendering first; on any failure, a minimal safe update.
+         */
         fun updateOne(context: Context, manager: AppWidgetManager, widgetId: Int) {
+            try {
+                updateOneFull(context, manager, widgetId)
+            } catch (e: Throwable) {
+                android.util.Log.e("MothWidget", "full widget update failed, using minimal", e)
+                try {
+                    minimalUpdate(context, manager, widgetId)
+                } catch (e2: Throwable) {
+                    android.util.Log.e("MothWidget", "minimal widget update also failed", e2)
+                }
+            }
+        }
+
+        private fun minimalUpdate(context: Context, manager: AppWidgetManager, widgetId: Int) {
+            val views = RemoteViews(context.packageName, R.layout.widget_moth)
+            views.setTextViewText(R.id.widgetTerminal, WidgetState.lines(context))
+            views.setTextViewText(R.id.widgetStatus, WidgetState.status(context))
+            val openIntent = Intent(context, MiniTerminalActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            }
+            val open = PendingIntent.getActivity(
+                context, widgetId * 10 + 1, openIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            views.setOnClickPendingIntent(R.id.widgetRoot, open)
+            views.setOnClickPendingIntent(R.id.widgetTerminal, open)
+            manager.updateAppWidget(widgetId, views)
+        }
+
+        private fun updateOneFull(context: Context, manager: AppWidgetManager, widgetId: Int) {
             val views = RemoteViews(context.packageName, R.layout.widget_moth)
             // Re-read every update: edits to ~/.moth/widget.json (from the Arch
             // terminal / OpenCode) apply live, no app restart needed.
             val cfg = WidgetConfig.load(context)
 
-            views.setImageViewBitmap(R.id.widgetBg, backgroundBitmap(cfg))
-            // Inner padding ("gaps in") — applied via reflection setters RemoteViews supports.
-            val padPx = (cfg.widgetPaddingDp * context.resources.displayMetrics.density).toInt()
-            views.setInt(R.id.widgetRoot, "setPaddingLeft", padPx)
-            views.setInt(R.id.widgetRoot, "setPaddingTop", padPx)
-            views.setInt(R.id.widgetRoot, "setPaddingRight", padPx)
-            views.setInt(R.id.widgetRoot, "setPaddingBottom", padPx)
+            // NOTE: no reflection padding setters — some launchers (Samsung)
+            // fail the whole widget bind on reflective RemoteViews actions
+            // they don't like, which surfaces as "Couldn't add widget".
+            runCatching { views.setImageViewBitmap(R.id.widgetBg, backgroundBitmap(cfg)) }
             views.setTextViewText(R.id.widgetTitle, cfg.title)
             views.setTextViewText(R.id.widgetTerminal, WidgetState.lines(context))
             views.setTextViewText(
@@ -106,13 +137,22 @@ class MothWidgetProvider : AppWidgetProvider() {
                 R.id.widgetQuickRow,
                 if (cfg.showQuickButtons) View.VISIBLE else View.GONE
             )
-            views.setTextViewTextSize(
-                R.id.widgetTerminal, TypedValue.COMPLEX_UNIT_SP, cfg.terminalTextSizeSp
-            )
-            views.setInt(R.id.widgetTerminal, "setMaxLines", cfg.terminalLines)
+            // Optional cosmetics: guard each (API-level/reflective differences
+            // across launchers must never kill the widget update).
+            runCatching {
+                views.setTextViewTextSize(
+                    R.id.widgetTerminal, TypedValue.COMPLEX_UNIT_SP, cfg.terminalTextSizeSp
+                )
+            }
+            runCatching { views.setInt(R.id.widgetTerminal, "setMaxLines", cfg.terminalLines) }
 
-            fun textColor(id: Int, color: Int) =
-                views.setColorStateList(id, "setTextColor", ColorStateList.valueOf(color))
+            fun textColor(id: Int, color: Int) {
+                // setColorStateList is API 31+; on older Android this throws
+                // NoSuchMethodError — catch Throwable via runCatching.
+                runCatching {
+                    views.setColorStateList(id, "setTextColor", ColorStateList.valueOf(color))
+                }
+            }
             textColor(R.id.widgetTitle, cfg.fg)
             textColor(R.id.widgetTerminal, cfg.fg)
             textColor(R.id.widgetStatus, cfg.accent)
@@ -175,7 +215,17 @@ class MothWidgetProvider : AppWidgetProvider() {
          * shows through, tinted), with soft accent blobs, fine grain noise
          * and a bright glass edge. Tune via frostOpacity/grain in the config.
          */
-        fun backgroundBitmap(cfg: WidgetConfig): Bitmap {
+        fun backgroundBitmap(cfg: WidgetConfig): Bitmap =
+            try {
+                backgroundBitmapFull(cfg)
+            } catch (t: Throwable) {
+                // Never let cosmetics kill the widget/settings: solid fallback.
+                Bitmap.createBitmap(720, 520, Bitmap.Config.ARGB_8888).apply {
+                    eraseColor(cfg.bg)
+                }
+            }
+
+        private fun backgroundBitmapFull(cfg: WidgetConfig): Bitmap {
             val w = 720
             val h = 520
             val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)

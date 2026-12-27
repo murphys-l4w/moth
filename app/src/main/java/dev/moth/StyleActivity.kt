@@ -112,9 +112,6 @@ class StyleActivity : Activity() {
         widgetCard.addView(stepperRow("border width", cfg.borderWidthDp.toInt(), 0, 4, 1, resetValue = 1, suffix = "dp") { v ->
             cfg = cfg.copy(borderWidthDp = v.toFloat()); saveCfg()
         })
-        widgetCard.addView(stepperRow("gaps in", cfg.widgetPaddingDp.toInt(), 4, 32, 1, resetValue = 12, suffix = "dp") { v ->
-            cfg = cfg.copy(widgetPaddingDp = v.toFloat()); saveCfg()
-        })
         widgetCard.addView(stepperRow("terminal text", cfg.terminalTextSizeSp.toInt(), 8, 16, 1, resetValue = 11, suffix = "sp") { v ->
             cfg = cfg.copy(terminalTextSizeSp = v.toFloat()); saveCfg()
         })

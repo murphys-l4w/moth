@@ -34,6 +34,7 @@ class SettingsActivity : Activity() {
     private var gesturesSubtitle: TextView? = null
     private var pendingUpdate: UpdateManager.Update? = null
     private var updateInFlight = false
+    private var rootLayout: LinearLayout? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -43,6 +44,7 @@ class SettingsActivity : Activity() {
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
+            rootLayout = this
             setBackgroundColor(theme.bg)
             setPadding(SettingsUi.dp(this@SettingsActivity, 12), SettingsUi.dp(this@SettingsActivity, 16),
                 SettingsUi.dp(this@SettingsActivity, 12), SettingsUi.dp(this@SettingsActivity, 20))
@@ -152,24 +154,17 @@ class SettingsActivity : Activity() {
         gesturesSubtitle?.text = gesturesText()
         // style subtitle reflects the active preset
         findStyleSubtitle()?.text = theme.name
-        // re-tint root background in case the preset changed in Style
-        (window.decorView as? LinearLayout)
-        setContentBackground(theme.bg)
-    }
-
-    private fun setContentBackground(color: Int) {
-        val scroll = findViewById<ScrollView>(android.R.id.content)?.getChildAt(0) as? LinearLayout
-        scroll?.setBackgroundColor(color)
+        rootLayout?.setBackgroundColor(theme.bg)
     }
 
     private fun findStyleSubtitle(): TextView? {
-        // style row is the 2nd card; find via tag walk
+        // style row is the 2nd card; find via tag walk over our own root
         var found: TextView? = null
         fun walk(v: android.view.View) {
-            if (v.tag == "styleSub") found = v as TextView
+            if (v.tag == "styleSub") found = v as? TextView
             if (v is android.view.ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))
         }
-        walk(findViewById(android.R.id.content))
+        rootLayout?.let { walk(it) }
         return found
     }
 
