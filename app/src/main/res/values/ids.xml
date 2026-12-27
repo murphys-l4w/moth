@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- View tag keys for SettingsUi steppers (real resource ids, no collisions). -->
+    <item name="tag_minus" type="id" />
+    <item name="tag_plus" type="id" />
+</resources>

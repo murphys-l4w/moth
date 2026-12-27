@@ -35,6 +35,7 @@ class StyleActivity : Activity() {
     private lateinit var previewStatus: TextView
     private lateinit var previewBody: TextView
     private lateinit var previewButtons: TextView
+    private lateinit var previewOverlay: LinearLayout
     private lateinit var presetRow: LinearLayout
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -223,8 +224,9 @@ class StyleActivity : Activity() {
                 )
                 setPadding(SettingsUi.dp(this@StyleActivity, 6), SettingsUi.dp(this@StyleActivity, 6),
                     SettingsUi.dp(this@StyleActivity, 6), SettingsUi.dp(this@StyleActivity, 8))
+                // Fixed height: name + dots baseline-align across all preset cards.
                 layoutParams = LinearLayout.LayoutParams(
-                    SettingsUi.dp(this@StyleActivity, 168), ViewGroup.LayoutParams.WRAP_CONTENT
+                    SettingsUi.dp(this@StyleActivity, 168), SettingsUi.dp(this@StyleActivity, 152)
                 ).apply { marginEnd = SettingsUi.dp(this@StyleActivity, 10) }
                 isClickable = true
                 setOnClickListener {
@@ -253,9 +255,18 @@ class StyleActivity : Activity() {
                     SettingsUi.dp(this@StyleActivity, 4)
                 ).apply { topMargin = SettingsUi.dp(this@StyleActivity, 8) }
             })
+            block.layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, SettingsUi.dp(this, 64)
+            )
             card.addView(block)
             card.addView(SettingsUi.text(this, preset.name, 15f, preset.fg).apply {
+                maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
                 setPadding(SettingsUi.dp(this@StyleActivity, 4), SettingsUi.dp(this@StyleActivity, 6), 0, 0)
+            })
+            // Spacer pushes the colour dots to the card bottom (aligned row).
+            card.addView(View(this).apply {
+                layoutParams = LinearLayout.LayoutParams(1, 0, 1f)
             })
             // Colour dots
             val dots = LinearLayout(this).apply {
@@ -296,6 +307,7 @@ class StyleActivity : Activity() {
         inner.addView(previewImage)
 
         val overlay = LinearLayout(this).apply {
+            previewOverlay = this
             orientation = LinearLayout.VERTICAL
             layoutParams = FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
@@ -341,6 +353,8 @@ class StyleActivity : Activity() {
     private fun refreshPreview() {
         if (!::previewImage.isInitialized) return
         previewImage.setImageBitmap(MothWidgetProvider.backgroundBitmap(this, cfg))
+        val pad = SettingsUi.dp(this, cfg.widgetPaddingDp.toInt())
+        previewOverlay.setPadding(pad, pad, pad, pad)
         previewTitle.text = cfg.title
         previewTitle.setTextColor(cfg.fg)
         // Right side of the preview header mirrors the real widget: clock
@@ -364,6 +378,10 @@ class StyleActivity : Activity() {
                     "HH:mm", java.util.Locale.getDefault()
                 ).format(java.util.Date())
                 previewBody.textSize = 34f
+                previewStatus.text = java.text.SimpleDateFormat(
+                    "EEE, d MMM", java.util.Locale.getDefault()
+                ).format(java.util.Date())
+                previewStatus.setTextColor(cfg.accent)
             }
             "sysinfo" -> {
                 previewBody.text = MothWidgetProvider.sysinfoText(this)

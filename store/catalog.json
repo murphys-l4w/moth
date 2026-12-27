@@ -1,0 +1,104 @@
+{
+  "version": 1,
+  "widgets": [
+    {
+      "id": "midnight-terminal",
+      "name": "Midnight Terminal",
+      "author": "murphys-l4w",
+      "description": "Pure vantablack frosted glass, big soft corners, quiet grain. The default Moth look, distilled.",
+      "face": "terminal",
+      "tags": ["dark", "frost", "minimal"],
+      "themePreset": "Vantablack",
+      "config": {
+        "cornerRadiusDp": 24,
+        "borderWidthDp": 0,
+        "frostOpacity": 0.8,
+        "grain": 20,
+        "terminalTextSizeSp": 11,
+        "terminalLines": 14
+      },
+      "sourceUrl": "https://github.com/murphys-l4w/moth"
+    },
+    {
+      "id": "tokyo-night",
+      "name": "Tokyo Night",
+      "author": "murphys-l4w",
+      "description": "Omarchy's Tokyo Night palette across app, widget and terminal.",
+      "face": "terminal",
+      "tags": ["theme", "blue"],
+      "themePreset": "Tokyo Night",
+      "config": { "frostOpacity": 0.82, "grain": 14 },
+      "sourceUrl": "https://github.com/murphys-l4w/moth"
+    },
+    {
+      "id": "catppuccin-mocha",
+      "name": "Catppuccin Mocha",
+      "author": "murphys-l4w",
+      "description": "Soft mauve pastels on deep purple-black. Cozy terminal hours.",
+      "face": "terminal",
+      "tags": ["theme", "pastel"],
+      "themePreset": "Catppuccin Mocha",
+      "config": { "cornerRadiusDp": 26, "frostOpacity": 0.76 },
+      "sourceUrl": "https://github.com/murphys-l4w/moth"
+    },
+    {
+      "id": "clock-minimal",
+      "name": "Clock Minimal",
+      "author": "murphys-l4w",
+      "description": "Nothing but the time, huge and calm, with the date as status. Tap for the mini terminal.",
+      "face": "clock",
+      "tags": ["clock", "minimal"],
+      "config": {
+        "bg": "#000000",
+        "bgGradientEnd": "#101010",
+        "fg": "#FFFFFF",
+        "accent": "#FFFFFF",
+        "dim": "#A3A3A3",
+        "cornerRadiusDp": 28,
+        "frostOpacity": 0.85,
+        "grain": 12,
+        "quickButtons": []
+      },
+      "sourceUrl": "https://github.com/murphys-l4w/moth"
+    },
+    {
+      "id": "sysinfo-graphite",
+      "name": "Sysinfo Graphite",
+      "author": "murphys-l4w",
+      "description": "Device, battery, storage and Arch status at a glance, graphite-blue frost.",
+      "face": "sysinfo",
+      "tags": ["sysinfo", "graphite"],
+      "themePreset": "Graphite",
+      "config": { "showClock": false },
+      "sourceUrl": "https://github.com/murphys-l4w/moth"
+    },
+    {
+      "id": "gru-dev",
+      "name": "Gruvbox Dev Station",
+      "author": "murphys-l4w",
+      "description": "Warm retro Gruvbox with git status and system load one tap away.",
+      "face": "terminal",
+      "tags": ["theme", "dev"],
+      "themePreset": "Gruvbox",
+      "config": {
+        "quickButtons": [
+          { "label": "git status", "command": "git -C /root status --short 2>/dev/null | head -14; echo ---; git -C /root log --oneline -3 2>/dev/null" },
+          { "label": "sysinfo", "command": "uptime; df -h / | tail -1; free -m | head -2" },
+          { "label": "opencode", "command": "opencode --version 2>/dev/null || echo 'run moth-setup-opencode first'" }
+        ]
+      },
+      "sourceUrl": "https://github.com/murphys-l4w/moth"
+    },
+    {
+      "id": "rose-pine-clock",
+      "name": "Rosé Pine Clock",
+      "author": "murphys-l4w",
+      "description": "Rosé Pine's muted rose on deep violet-black, clock face.",
+      "face": "clock",
+      "tags": ["theme", "clock", "rose"],
+      "themePreset": "Rose Pine",
+      "config": { "cornerRadiusDp": 28, "quickButtons": [] },
+      "sourceUrl": "https://github.com/murphys-l4w/moth"
+    }
+  ]
+}

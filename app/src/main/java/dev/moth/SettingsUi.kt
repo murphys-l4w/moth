@@ -47,7 +47,9 @@ object SettingsUi {
 
     fun cardParams(context: Context): LinearLayout.LayoutParams =
         LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-            setMargins(dp(context, 6), dp(context, 6), dp(context, 6), dp(context, 6))
+            // Horizontal insets come from the page padding; cards align flush
+            // to a single left/right edge (no double-margin raggedness).
+            setMargins(0, dp(context, 6), 0, dp(context, 6))
         }
 
     fun card(context: Context, theme: MothSettings.Theme): LinearLayout =
@@ -166,16 +168,16 @@ object SettingsUi {
         pill.addView(value)
         pill.addView(plus)
         // minus/plus actions are wired by the caller via tags returned through value view:
-        value.setTag(R.tag_minus_view, minus)
-        value.setTag(R.tag_plus_view, plus)
+        value.setTag(dev.moth.R.id.tag_minus, minus)
+        value.setTag(dev.moth.R.id.tag_plus, plus)
         return pill to value
     }
 
     fun stepperActions(valueView: TextView, onMinus: () -> Unit, onPlus: () -> Unit) {
-        valueView.getTag(R.tag_minus_view)?.let {
+        valueView.getTag(dev.moth.R.id.tag_minus)?.let {
             (it as View).setOnClickListener { onMinus() }
         }
-        valueView.getTag(R.tag_plus_view)?.let {
+        valueView.getTag(dev.moth.R.id.tag_plus)?.let {
             (it as View).setOnClickListener { onPlus() }
         }
     }
@@ -204,9 +206,4 @@ object SettingsUi {
             layoutParams = LinearLayout.LayoutParams(dp(context, 150), ViewGroup.LayoutParams.WRAP_CONTENT)
         }
 
-    /** IDs for view tags (stepper minus/plus wiring). */
-    object R {
-        const val tag_minus_view = 0x7F0A0001
-        const val tag_plus_view = 0x7F0A0002
-    }
 }

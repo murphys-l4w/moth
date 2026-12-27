@@ -81,6 +81,13 @@ class SettingsActivity : Activity() {
         root.addView(styleRow)
         styleSub.tag = "styleSub"
 
+        // Store (community widgets from GitHub catalogs)
+        val (storeRow, _) = SettingsUi.rowCard(this, theme, "store", "widget packs from GitHub · by linux users")
+        storeRow.setOnClickListener {
+            startActivity(Intent(this, StoreActivity::class.java))
+        }
+        root.addView(storeRow)
+
         // Linux
         val (linuxRow, linuxSub) = SettingsUi.rowCard(this, theme, "linux", linuxSubtitleText())
         linuxSubtitle = linuxSub
