@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Fallback/preview background only — the provider's generated bitmap covers
+     this at runtime. No stroke: the widget is borderless by default. -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
     <corners android:radius="20dp" />
     <solid android:color="#E6000000" />
-    <stroke android:width="1dp" android:color="#3D3D3D" />
 </shape>

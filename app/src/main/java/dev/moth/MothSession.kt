@@ -233,10 +233,15 @@ object MothSession {
         override fun onTitleChanged(changedSession: TerminalSession) = Unit
 
         override fun onSessionFinished(finishedSession: TerminalSession) {
+            // Ignore finishes of replaced sessions: an intentional restart
+            // SIGKILLs the old session, and its late callback must not
+            // clobber the new session's status/state (stale "session ended
+            // (code -9)" stuck on the widget while the new shell runs fine).
+            if (finishedSession !== session) return
             finished = true
             val ctx = appCtx ?: return
             val exitCode = try { finishedSession.exitStatus } catch (_: Exception) { -1 }
-            val msg = "session ended (code $exitCode) — ⏎ Enter or ↻ to restart"
+            val msg = "ended (code $exitCode) — ↻ restart"
             setStatus(msg)
             WidgetState.save(ctx, WidgetState.lines(ctx), status = msg)
             MothWidgetProvider.updateAll(ctx)

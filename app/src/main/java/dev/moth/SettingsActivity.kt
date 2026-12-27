@@ -46,8 +46,8 @@ class SettingsActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             rootLayout = this
             setBackgroundColor(theme.bg)
-            setPadding(SettingsUi.dp(this@SettingsActivity, 12), SettingsUi.dp(this@SettingsActivity, 16),
-                SettingsUi.dp(this@SettingsActivity, 12), SettingsUi.dp(this@SettingsActivity, 20))
+            setPadding(SettingsUi.dp(this@SettingsActivity, 16), SettingsUi.dp(this@SettingsActivity, 20),
+                SettingsUi.dp(this@SettingsActivity, 16), SettingsUi.dp(this@SettingsActivity, 20))
         }
         val scroll = ScrollView(this).apply { addView(root) }
         setContentView(scroll)

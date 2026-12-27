@@ -31,6 +31,8 @@ cat <<'JSON'
   "frostOpacity": 0.78,
   "grain": 18,
   "cornerRadiusDp": 20,
+  "borderWidthDp": 0,
+  "widgetPaddingDp": 12,
   "showClock": true,
   "showQuickButtons": true,
   "quickButtons": [

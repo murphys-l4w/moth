@@ -152,6 +152,8 @@ class StyleActivity : Activity() {
             }
         })
 
+        addDividers(widgetCard)
+
         // ---- Terminal ----------------------------------------------------------
         root.addView(SettingsUi.sectionTitle(this, "terminal"))
         val terminalCard = SettingsUi.card(this, theme)
@@ -178,7 +180,16 @@ class StyleActivity : Activity() {
                 "suggestions apply next time the keyboard opens.", 12f, theme.dim
         ).apply { setPadding(0, SettingsUi.dp(this@StyleActivity, 6), 0, 0) })
 
+        addDividers(terminalCard)
+
         refreshPreview()
+    }
+
+    /** Hairline dividers between control rows (cleaner than dense stacking). */
+    private fun addDividers(card: LinearLayout) {
+        for (i in card.childCount - 1 downTo 1) {
+            card.addView(SettingsUi.divider(this), i)
+        }
     }
 
     // -------------------------------------------------------------- builders
@@ -215,15 +226,17 @@ class StyleActivity : Activity() {
                 setPadding(SettingsUi.dp(this@StyleActivity, 10), SettingsUi.dp(this@StyleActivity, 10),
                     SettingsUi.dp(this@StyleActivity, 10), SettingsUi.dp(this@StyleActivity, 10))
             }
-            listOf(preset.fg, preset.dim, preset.accent).forEachIndexed { i, color ->
-                block.addView(View(this).apply {
-                    background = SettingsUi.rounded(this@StyleActivity, color, 3)
-                    layoutParams = LinearLayout.LayoutParams(
-                        SettingsUi.dp(this@StyleActivity, if (i == 1) 56 else 84),
-                        SettingsUi.dp(this@StyleActivity, 7)
-                    ).apply { bottomMargin = SettingsUi.dp(this@StyleActivity, 7) }
-                })
-            }
+            block.addView(SettingsUi.text(this, "❯ ls", 11f, preset.fg))
+            block.addView(SettingsUi.text(this, "❯ opencode", 11f, preset.dim).apply {
+                setPadding(0, SettingsUi.dp(this@StyleActivity, 4), 0, 0)
+            })
+            block.addView(View(this).apply {
+                background = SettingsUi.rounded(this@StyleActivity, preset.accent, 2)
+                layoutParams = LinearLayout.LayoutParams(
+                    SettingsUi.dp(this@StyleActivity, 36),
+                    SettingsUi.dp(this@StyleActivity, 4)
+                ).apply { topMargin = SettingsUi.dp(this@StyleActivity, 8) }
+            })
             card.addView(block)
             card.addView(SettingsUi.text(this, preset.name, 15f, preset.fg).apply {
                 setPadding(SettingsUi.dp(this@StyleActivity, 4), SettingsUi.dp(this@StyleActivity, 6), 0, 0)
@@ -294,7 +307,10 @@ class StyleActivity : Activity() {
             layoutParams = LinearLayout.LayoutParams(1, 0, 1f)
         }
         overlay.addView(spacer2)
-        previewButtons = SettingsUi.text(this, buttonsPreviewText(), 12f, cfg.accent)
+        previewButtons = SettingsUi.text(this, buttonsPreviewText(), 12f, cfg.accent).apply {
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+        }
         overlay.addView(previewButtons)
         inner.addView(overlay)
         frame.addView(inner)
@@ -311,8 +327,20 @@ class StyleActivity : Activity() {
         previewImage.setImageBitmap(MothWidgetProvider.backgroundBitmap(cfg))
         previewTitle.text = cfg.title
         previewTitle.setTextColor(cfg.fg)
-        previewStatus.setTextColor(cfg.accent)
-        previewStatus.visibility = if (cfg.showClock) View.VISIBLE else View.GONE
+        // Right side of the preview header mirrors the real widget: clock
+        // when enabled, otherwise the status line.
+        if (cfg.showClock) {
+            previewStatus.text = java.text.SimpleDateFormat(
+                "HH:mm", java.util.Locale.getDefault()
+            ).format(java.util.Date())
+            previewStatus.setTextColor(cfg.dim)
+        } else {
+            previewStatus.text = cfg.statusPrefix + "Arch Linux"
+            previewStatus.setTextColor(cfg.accent)
+        }
+        previewStatus.visibility = View.VISIBLE
+        previewStatus.maxLines = 1
+        previewStatus.ellipsize = android.text.TextUtils.TruncateAt.END
         previewBody.setTextColor(cfg.fg)
         previewBody.textSize = cfg.terminalTextSizeSp
         previewButtons.text = buttonsPreviewText()

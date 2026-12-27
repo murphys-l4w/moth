@@ -43,8 +43,8 @@ data class WidgetConfig(
     /** Frost grain amount 0..60 (0 = smooth glass). */
     val grain: Int = 18,
     val cornerRadiusDp: Float = 20f,
-    /** Frost glass edge highlight width (widget bitmap stroke). */
-    val borderWidthDp: Float = 1f,
+    /** Frost glass edge highlight width (widget bitmap stroke). 0 = borderless (default). */
+    val borderWidthDp: Float = 0f,
     /** Inner padding of the widget content ("gaps in"). */
     val widgetPaddingDp: Float = 12f,
     val showClock: Boolean = true,
@@ -71,7 +71,7 @@ data class WidgetConfig(
           "frostOpacity": 0.78,
           "grain": 18,
           "cornerRadiusDp": 20,
-          "borderWidthDp": 1,
+          "borderWidthDp": 0,
           "widgetPaddingDp": 12,
           "showClock": true,
           "showQuickButtons": true,

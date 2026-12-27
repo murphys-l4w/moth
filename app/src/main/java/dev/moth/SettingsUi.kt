@@ -73,7 +73,11 @@ object SettingsUi {
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         }
         texts.addView(text(context, title, 19f, theme.fg))
-        val sub = text(context, subtitle, 13f, theme.dim)
+        val sub = text(context, subtitle, 13f, theme.dim).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(context, 3) }
+        }
         texts.addView(sub)
         row.addView(texts)
         row.addView(text(context, "›", 24f, theme.dim))
@@ -93,11 +97,11 @@ object SettingsUi {
                 val isSel = i == index
                 view.background = rounded(
                     context,
-                    color = if (isSel) theme.fg else 0xFF8E8E8E.toInt(),
-                    radiusDp = 14,
-                    strokeColor = if (isSel) 0xFF555555.toInt() else null
+                    color = if (isSel) theme.fg else 0xFF2C2C2C.toInt(),
+                    radiusDp = 12,
+                    strokeColor = if (isSel) null else 0xFF3D3D3D.toInt()
                 )
-                view.setTextColor(if (isSel) theme.bg else 0xFF111111.toInt())
+                view.setTextColor(if (isSel) theme.bg else 0xFFBDBDBD.toInt())
             }
         }
         options.forEachIndexed { index, label ->
@@ -146,16 +150,16 @@ object SettingsUi {
         }
         val minus = text(context, "−", 18f, theme.fg).apply {
             gravity = Gravity.CENTER
-            setPadding(dp(context, 10), dp(context, 6), dp(context, 10), dp(context, 6))
+            setPadding(dp(context, 14), dp(context, 8), dp(context, 14), dp(context, 8))
             isClickable = true
         }
         val value = text(context, initial, 15f, theme.fg).apply {
             gravity = Gravity.CENTER
-            minWidth = dp(context, 64)
+            minWidth = dp(context, 72)
         }
         val plus = text(context, "+", 18f, theme.fg).apply {
             gravity = Gravity.CENTER
-            setPadding(dp(context, 10), dp(context, 6), dp(context, 10), dp(context, 6))
+            setPadding(dp(context, 14), dp(context, 8), dp(context, 14), dp(context, 8))
             isClickable = true
         }
         pill.addView(minus)
@@ -175,6 +179,20 @@ object SettingsUi {
             (it as View).setOnClickListener { onPlus() }
         }
     }
+
+    /** Hairline divider between control rows inside a card. */
+    fun divider(context: Context): View =
+        View(context).apply {
+            setBackgroundColor(0xFF262626.toInt())
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(context, 1)
+            ).apply {
+                topMargin = dp(context, 2)
+                bottomMargin = dp(context, 2)
+                marginStart = dp(context, 2)
+                marginEnd = dp(context, 2)
+            }
+        }
 
     fun seekBar(context: Context, theme: MothSettings.Theme, min: Int, max: Int, value: Int): SeekBar =
         SeekBar(context).apply {
