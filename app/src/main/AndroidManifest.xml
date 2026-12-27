@@ -26,6 +26,18 @@
             </intent-filter>
         </activity>
 
+        <!-- Settings (Omalauncher-style list + style page). -->
+        <activity
+            android:name=".SettingsActivity"
+            android:exported="true"
+            android:configChanges="orientation|screenSize|keyboardHidden|screenLayout|uiMode"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name=".StyleActivity"
+            android:exported="true"
+            android:configChanges="orientation|screenSize|keyboardHidden|screenLayout|uiMode"
+            android:windowSoftInputMode="adjustResize" />
+
         <!-- Widget-tap mini terminal: translucent bottom card + keyboard up,
              same shared session as the full activity (see MothSession). -->
         <activity

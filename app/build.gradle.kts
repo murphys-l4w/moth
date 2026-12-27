@@ -17,8 +17,8 @@ android {
         // compileSdk stays 35; we use no APIs whose runtime behavior differs
         // problematically at target 28 (no notifications/FGS/storage access).
         targetSdk = 28
-        versionCode = 6
-        versionName = "2.5.1"
+        versionCode = 7
+        versionName = "2.6.0"
 
         // PRoot binaries live in assets/proot/<abi>/proot (see tools/get-proot.sh).
         // Keep them uncompressed so they can be executed after extraction verify.

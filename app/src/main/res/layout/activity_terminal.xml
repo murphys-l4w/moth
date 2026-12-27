@@ -17,6 +17,7 @@
         android:paddingBottom="8dp">
 
         <TextView
+            android:id="@+id/headerTitle"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:fontFamily="monospace"
@@ -41,6 +42,18 @@
         <!-- Compact icon buttons: default Button minWidth (88dp) overflowed
              narrower screens, squeezing statusText to zero width, stretching
              the header, and pushing everything else off-screen. -->
+        <Button
+            android:id="@+id/settingsButton"
+            style="?android:attr/borderlessButtonStyle"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:minWidth="0dp"
+            android:paddingStart="8dp"
+            android:paddingEnd="8dp"
+            android:text="⚙"
+            android:textColor="@color/moth_green"
+            android:textSize="16sp" />
+
         <Button
             android:id="@+id/kbButton"
             style="?android:attr/borderlessButtonStyle"
@@ -209,6 +222,7 @@
 
     <!-- Extra-keys row: the keys a phone keyboard can't easily produce -->
     <HorizontalScrollView
+        android:id="@+id/extraKeysRow"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:scrollbars="none">

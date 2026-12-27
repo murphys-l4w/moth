@@ -41,6 +41,22 @@ even opening the app.
 One shared session (`MothSession`) backs both surfaces, so the shell keeps
 running while you're back on the home screen.
 
+## Settings — make it yours
+
+Tap **⚙** in the terminal header (or the mini terminal) for an
+Omalauncher-style settings list: system updates, style, linux, coding
+agents, packages, gestures, permissions, Android settings, licenses.
+
+The **style** page is the customization hub: theme presets (Vantablack,
+White, Graphite, Ember — applied to app, widget, mini, and the terminal
+palette), a live widget preview, and controls for frosted glass
+(on/off, opacity, grain), corner radius, border width, inner gaps,
+widget title/labels/quick-button commands, clock/visibility toggles,
+terminal font size, cursor style, keyboard suggestions, and the
+extra-keys bar. Everything writes through to the same
+`~/.moth/widget.json` / settings store, so values set in the app and
+values edited in the terminal (e.g. by OpenCode) stay in sync.
+
 ## Updates (in-app)
 
 Moth checks GitHub Releases for a newer version on launch (throttled to

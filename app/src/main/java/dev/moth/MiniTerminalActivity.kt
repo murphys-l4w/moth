@@ -58,7 +58,7 @@ class MiniTerminalActivity : Activity() {
         }
 
         terminalView = TerminalView(this, null).apply {
-            setTextSize((13 * resources.displayMetrics.density).toInt())
+            setTextSize((MothSettings.terminalFontDp * resources.displayMetrics.density).toInt())
             isFocusable = true
             isFocusableInTouchMode = true
             setBackgroundColor(cfg.bg)
@@ -69,6 +69,36 @@ class MiniTerminalActivity : Activity() {
         MothSession.stateListener = { refreshUi() }
         MothSession.attachView(terminalView)
         refreshUi()
+
+        findViewById<View>(R.id.miniExtraKeysRow).visibility =
+            if (MothSettings.showExtraKeys) View.VISIBLE else View.GONE
+        findViewById<Button>(R.id.miniSettingsButton).setOnClickListener {
+            startActivity(Intent(this, SettingsActivity::class.java))
+        }
+
+        // Swipe gestures (Settings → gestures): passive listener — records
+        // the swipe, never consumes the touch (terminal keeps handling it).
+        var downY = 0f
+        terminalView.setOnTouchListener { _, event ->
+            when (event.action) {
+                android.view.MotionEvent.ACTION_DOWN -> downY = event.y
+                android.view.MotionEvent.ACTION_UP -> {
+                    val dy = event.y - downY
+                    val threshold = 110 * resources.displayMetrics.density
+                    if (dy < -threshold && MothSettings.miniSwipeUp == "full") {
+                        startActivity(
+                            Intent(this, TerminalActivity::class.java).apply {
+                                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                            }
+                        )
+                        finish()
+                    } else if (dy > threshold && MothSettings.miniSwipeDown == "dismiss") {
+                        finish()
+                    }
+                }
+            }
+            false
+        }
 
         findViewById<View>(R.id.miniSpacer).setOnClickListener { finish() }
         findViewById<Button>(R.id.miniCloseButton).setOnClickListener { finish() }

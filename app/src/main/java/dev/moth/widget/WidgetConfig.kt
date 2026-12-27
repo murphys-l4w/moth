@@ -43,6 +43,10 @@ data class WidgetConfig(
     /** Frost grain amount 0..60 (0 = smooth glass). */
     val grain: Int = 18,
     val cornerRadiusDp: Float = 20f,
+    /** Frost glass edge highlight width (widget bitmap stroke). */
+    val borderWidthDp: Float = 1f,
+    /** Inner padding of the widget content ("gaps in"). */
+    val widgetPaddingDp: Float = 12f,
     val showClock: Boolean = true,
     val showQuickButtons: Boolean = true,
     val quickButtons: List<Pair<String, String>> = listOf(
@@ -67,6 +71,8 @@ data class WidgetConfig(
           "frostOpacity": 0.78,
           "grain": 18,
           "cornerRadiusDp": 20,
+          "borderWidthDp": 1,
+          "widgetPaddingDp": 12,
           "showClock": true,
           "showQuickButtons": true,
           "quickButtons": [
@@ -111,6 +117,10 @@ data class WidgetConfig(
                     grain = json.optInt("grain", defaults.grain).coerceIn(0, 60),
                     cornerRadiusDp = json.optDouble("cornerRadiusDp", defaults.cornerRadiusDp.toDouble()).toFloat()
                         .coerceIn(0f, 48f),
+                    borderWidthDp = json.optDouble("borderWidthDp", defaults.borderWidthDp.toDouble()).toFloat()
+                        .coerceIn(0f, 6f),
+                    widgetPaddingDp = json.optDouble("widgetPaddingDp", defaults.widgetPaddingDp.toDouble()).toFloat()
+                        .coerceIn(0f, 40f),
                     showClock = json.optBoolean("showClock", defaults.showClock),
                     showQuickButtons = json.optBoolean("showQuickButtons", defaults.showQuickButtons)
                 )
@@ -131,6 +141,38 @@ data class WidgetConfig(
             } catch (_: Exception) {
                 WidgetConfig() // malformed JSON: fall back to defaults, never crash the widget
             }
+        }
+
+        /** Serializes [cfg] back to moth-widget.json (used by the Settings UI). */
+        fun save(context: Context, cfg: WidgetConfig) {
+            fun hex(c: Int): String = String.format("#%06X", c and 0xFFFFFF)
+            val buttons = JSONArray()
+            cfg.quickButtons.forEach { (label, command) ->
+                buttons.put(JSONObject().put("label", label).put("command", command))
+            }
+            val json = JSONObject()
+                .put("title", cfg.title)
+                .put("openLabel", cfg.openLabel)
+                .put("statusPrefix", cfg.statusPrefix)
+                .put("terminalTextSizeSp", cfg.terminalTextSizeSp.toDouble())
+                .put("terminalLines", cfg.terminalLines)
+                .put("fg", hex(cfg.fg))
+                .put("accent", hex(cfg.accent))
+                .put("dim", hex(cfg.dim))
+                .put("bg", hex(cfg.bg))
+                .put("bgGradientEnd", cfg.bgGradientEnd?.let { hex(it) } ?: JSONObject.NULL)
+                .put("frostEnabled", cfg.frostEnabled)
+                .put("frostOpacity", cfg.frostOpacity.toDouble())
+                .put("grain", cfg.grain)
+                .put("cornerRadiusDp", cfg.cornerRadiusDp.toDouble())
+                .put("borderWidthDp", cfg.borderWidthDp.toDouble())
+                .put("widgetPaddingDp", cfg.widgetPaddingDp.toDouble())
+                .put("showClock", cfg.showClock)
+                .put("showQuickButtons", cfg.showQuickButtons)
+                .put("quickButtons", buttons)
+            val file = ArchBootstrap.widgetConfigFile(context)
+            file.parentFile?.mkdirs()
+            file.writeText(json.toString(2) + "\n")
         }
 
         private fun color(json: JSONObject, key: String, fallback: Int): Int =

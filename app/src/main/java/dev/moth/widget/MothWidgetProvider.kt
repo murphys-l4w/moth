@@ -82,6 +82,12 @@ class MothWidgetProvider : AppWidgetProvider() {
             val cfg = WidgetConfig.load(context)
 
             views.setImageViewBitmap(R.id.widgetBg, backgroundBitmap(cfg))
+            // Inner padding ("gaps in") — applied via reflection setters RemoteViews supports.
+            val padPx = (cfg.widgetPaddingDp * context.resources.displayMetrics.density).toInt()
+            views.setInt(R.id.widgetRoot, "setPaddingLeft", padPx)
+            views.setInt(R.id.widgetRoot, "setPaddingTop", padPx)
+            views.setInt(R.id.widgetRoot, "setPaddingRight", padPx)
+            views.setInt(R.id.widgetRoot, "setPaddingBottom", padPx)
             views.setTextViewText(R.id.widgetTitle, cfg.title)
             views.setTextViewText(R.id.widgetTerminal, WidgetState.lines(context))
             views.setTextViewText(
@@ -169,7 +175,7 @@ class MothWidgetProvider : AppWidgetProvider() {
          * shows through, tinted), with soft accent blobs, fine grain noise
          * and a bright glass edge. Tune via frostOpacity/grain in the config.
          */
-        private fun backgroundBitmap(cfg: WidgetConfig): Bitmap {
+        fun backgroundBitmap(cfg: WidgetConfig): Bitmap {
             val w = 720
             val h = 520
             val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
@@ -235,15 +241,16 @@ class MothWidgetProvider : AppWidgetProvider() {
                 }
             }
 
-            // Glass edge highlight.
-            if (cfg.frostEnabled) {
+            // Glass edge highlight (width from config; 0 = no border).
+            if (cfg.frostEnabled && cfg.borderWidthDp > 0f) {
                 val edge = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                     style = Paint.Style.STROKE
-                    strokeWidth = 2.5f
-                    color = android.graphics.Color.argb(46, 255, 255, 255)
+                    strokeWidth = cfg.borderWidthDp * 2f // 720px canvas ≈ 360dp
+                    color = withAlpha(cfg.fg, 70)
                 }
+                val inset = edge.strokeWidth / 2f
                 canvas.drawRoundRect(
-                    RectF(1.5f, 1.5f, w - 1.5f, h - 1.5f), radius, radius, edge
+                    RectF(inset, inset, w - inset, h - inset), radius, radius, edge
                 )
             }
             return bitmap

@@ -12,6 +12,7 @@ import android.view.KeyEvent
 import android.view.MotionEvent
 import com.termux.terminal.TerminalSession
 import com.termux.terminal.TerminalSessionClient
+import com.termux.terminal.TextStyle
 import com.termux.view.TerminalView
 import com.termux.view.TerminalViewClient
 import dev.moth.arch.ArchBootstrap
@@ -66,6 +67,7 @@ object MothSession {
 
     fun init(context: Context) {
         if (appCtx == null) appCtx = context.applicationContext
+        MothSettings.init(context)
     }
 
     fun view(): TerminalView? = viewRef.get()
@@ -139,6 +141,30 @@ object MothSession {
     fun restart() {
         ensureSession(force = true)
         view()?.requestFocus()
+    }
+
+    /** Re-reads cursor style pref into the live emulator (Settings change). */
+    fun refreshCursorStyle() {
+        try { session?.emulator?.setCursorStyle() } catch (_: Exception) {}
+    }
+
+    /**
+     * Applies the current theme preset's fg/bg/cursor to the live emulator
+     * palette (and the view background). Needed e.g. for the White theme,
+     * where the library's default white-on-black palette would vanish.
+     */
+    fun applyThemeToEmulator() {
+        val ctx = appCtx ?: return
+        try {
+            val theme = MothSettings.theme(ctx)
+            val emulator = session?.emulator ?: return
+            emulator.mColors.mCurrentColors[TextStyle.COLOR_INDEX_FOREGROUND] = theme.fg
+            emulator.mColors.mCurrentColors[TextStyle.COLOR_INDEX_BACKGROUND] = theme.bg
+            emulator.mColors.mCurrentColors[TextStyle.COLOR_INDEX_CURSOR] = theme.fg
+            emulator.setCursorStyle()
+            view()?.setBackgroundColor(theme.bg)
+        } catch (_: Exception) { /* theme is cosmetic; never break the session for it */
+        }
     }
 
     fun send(text: String) {
@@ -248,8 +274,9 @@ object MothSession {
         override fun onColorsChanged(sess: TerminalSession) = Unit
         override fun onTerminalCursorStateChange(state: Boolean) = Unit
 
-        // TerminalEmulator.TERMINAL_CURSOR_STYLE_BLOCK
-        override fun getTerminalCursorStyle(): Int = 0
+        // 0=block, 1=underline, 2=bar — from Settings (default block).
+        override fun getTerminalCursorStyle(): Int =
+            try { MothSettings.cursorStyle } catch (_: Exception) { 0 }
 
         override fun logError(tag: String, message: String) { Log.e(tag, message) }
         override fun logWarn(tag: String, message: String) { Log.w(tag, message) }
@@ -266,7 +293,10 @@ object MothSession {
         override fun onScale(scale: Float): Float = 1f // pinch-zoom disabled
         override fun onSingleTapUp(e: MotionEvent) = Unit
         override fun shouldBackButtonBeMappedToEscape(): Boolean = false
-        override fun shouldEnforceCharBasedInput(): Boolean = false
+        // Suggestions ON = normal IME behaviour; OFF = char-based input
+        // (visible-password variation, no suggestions/glide/dictation).
+        override fun shouldEnforceCharBasedInput(): Boolean =
+            try { !MothSettings.keyboardSuggestions } catch (_: Exception) { false }
         override fun shouldUseCtrlSpaceWorkaround(): Boolean = false
         override fun isTerminalViewSelected(): Boolean = true
         override fun copyModeChanged(copyMode: Boolean) = Unit
@@ -308,6 +338,7 @@ object MothSession {
                 setTerminalCursorBlinkerRate(600)
                 setTerminalCursorBlinkerState(true, true)
             }
+            applyThemeToEmulator()
         }
 
         override fun logError(tag: String, message: String) { Log.e(tag, message) }

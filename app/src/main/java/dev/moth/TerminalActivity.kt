@@ -2,6 +2,7 @@ package dev.moth
 
 import android.app.Activity
 import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.util.Log
 import android.view.View
@@ -77,12 +78,12 @@ class TerminalActivity : Activity() {
         terminalView = TerminalView(this, null).apply {
             // Must happen before attachSession/layout: setTextSize creates the
             // TerminalRenderer that updateSize() dereferences during layout.
-            setTextSize((14 * resources.displayMetrics.density).toInt())
+            setTextSize((MothSettings.terminalFontDp * resources.displayMetrics.density).toInt())
             // Programmatically-created Views aren't focusable by default;
             // without this keyboard/IME events never reach the terminal.
             isFocusable = true
             isFocusableInTouchMode = true
-            setBackgroundColor(Color.parseColor("#000000"))
+            setBackgroundColor(MothSettings.theme(this@TerminalActivity).bg)
             setTerminalViewClient(MothSession.viewClient)
         }
         findViewById<FrameLayout>(R.id.terminalContainer).addView(terminalView)
@@ -91,6 +92,12 @@ class TerminalActivity : Activity() {
         MothSession.attachView(terminalView)
         refreshUi()
 
+        findViewById<Button>(R.id.settingsButton).setOnClickListener {
+            startActivity(android.content.Intent(this, SettingsActivity::class.java))
+        }
+        findViewById<View>(R.id.extraKeysRow).visibility =
+            if (MothSettings.showExtraKeys) View.VISIBLE else View.GONE
+        applyTheme()
         findViewById<Button>(R.id.kbButton).setOnClickListener { toggleKeyboard() }
         findViewById<Button>(R.id.restartButton).setOnClickListener { MothSession.restart() }
         findViewById<Button>(R.id.updateButton).setOnClickListener { checkForUpdates(force = true) }
@@ -147,6 +154,40 @@ class TerminalActivity : Activity() {
     }
 
     // ------------------------------------------------------------------ setup
+
+    /** Applies the active theme preset to this surface (bg, texts, cards). */
+    private fun applyTheme() {
+        val theme = MothSettings.theme(this)
+        val content = findViewById<View>(android.R.id.content)
+        content.setBackgroundColor(theme.bg)
+        window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(theme.bg))
+
+        val accentIds = setOf(
+            R.id.kbButton, R.id.restartButton, R.id.updateButton,
+            R.id.settingsButton, R.id.keyEnter
+        )
+        val dimIds = setOf(R.id.statusText, R.id.installText, R.id.updateText)
+        fun walk(view: View) {
+            when (view) {
+                is TextView -> view.setTextColor(
+                    when (view.id) {
+                        in accentIds -> theme.accent
+                        in dimIds -> theme.dim
+                        else -> theme.fg
+                    }
+                )
+            }
+            if (view.id == R.id.installCard || view.id == R.id.updateCard) {
+                ((view.background as? GradientDrawable)?.mutate() as? GradientDrawable)
+                    ?.setColor(theme.surface)
+            }
+            if (view is android.view.ViewGroup) {
+                for (i in 0 until view.childCount) walk(view.getChildAt(i))
+            }
+        }
+        walk(content)
+        MothSession.applyThemeToEmulator()
+    }
 
     private fun refreshInstallCard() {
         if (ArchBootstrap.isReady(this)) {

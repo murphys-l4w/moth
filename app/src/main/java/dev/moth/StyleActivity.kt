@@ -1,0 +1,422 @@
+package dev.moth
+
+import android.app.Activity
+import android.app.AlertDialog
+import android.os.Bundle
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.SeekBar
+import android.widget.TextView
+import dev.moth.widget.MothWidgetProvider
+import dev.moth.widget.WidgetConfig
+
+/**
+ * Style page (Omalauncher-style): theme presets, a live widget preview,
+ * and every widget/mini/terminal knob Moth exposes — all writing through
+ * to WidgetConfig (~/.moth/widget.json) or MothSettings, applied live.
+ */
+class StyleActivity : Activity() {
+
+    private lateinit var theme: MothSettings.Theme
+    private var cfg: WidgetConfig = WidgetConfig()
+    private lateinit var previewImage: ImageView
+    private lateinit var previewTitle: TextView
+    private lateinit var previewStatus: TextView
+    private lateinit var previewBody: TextView
+    private lateinit var previewButtons: TextView
+    private lateinit var presetRow: LinearLayout
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        MothSettings.init(this)
+        MothSession.init(this)
+        theme = MothSettings.theme(this)
+        cfg = WidgetConfig.load(this)
+
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(theme.bg)
+            setPadding(SettingsUi.dp(this@StyleActivity, 12), SettingsUi.dp(this@StyleActivity, 16),
+                SettingsUi.dp(this@StyleActivity, 12), SettingsUi.dp(this@StyleActivity, 24))
+        }
+        setContentView(ScrollView(this).apply { addView(root) })
+
+        // Header: ‹ style
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        header.addView(SettingsUi.text(this, "‹  style", 26f, theme.dim).apply {
+            setOnClickListener { finish() }
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        root.addView(header)
+
+        // ---- Theme presets -------------------------------------------------
+        root.addView(SettingsUi.sectionTitle(this, "theme"))
+        presetRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        root.addView(HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(presetRow)
+        })
+        rebuildPresetCards()
+
+        // ---- Preview ---------------------------------------------------------
+        root.addView(SettingsUi.sectionTitle(this, "preview"))
+        root.addView(buildPreview())
+
+        // ---- Widget & mini ---------------------------------------------------
+        root.addView(SettingsUi.sectionTitle(this, "widget & mini"))
+        val widgetCard = SettingsUi.card(this, theme)
+        root.addView(widgetCard)
+
+        widgetCard.addView(SettingsUi.controlRow(this, theme, "frosted glass",
+            SettingsUi.segmented(this, listOf("on", "off"), if (cfg.frostEnabled) 0 else 1) { index ->
+                cfg = cfg.copy(frostEnabled = index == 0); saveCfg()
+            }))
+
+        // Opacity slider (frostOpacity 35..98%)
+        val opacityValue = SettingsUi.text(this, "${(cfg.frostOpacity * 100).toInt()}%", 14f, theme.fg)
+        val opacitySeek = SettingsUi.seekBar(this, theme, 35, 98, (cfg.frostOpacity * 100).toInt())
+        opacitySeek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                opacityValue.text = "$progress%"
+                cfg = cfg.copy(frostOpacity = progress / 100f)
+            }
+            override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+            override fun onStopTrackingTouch(seekBar: SeekBar?) { saveCfg() }
+        })
+        val opacityRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+        }
+        opacityRow.addView(SettingsUi.text(this, "opacity", 15f, theme.dim).apply {
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        opacityRow.addView(opacityValue)
+        opacityRow.addView(opacitySeek)
+        widgetCard.addView(opacityRow)
+
+        widgetCard.addView(stepperRow("grain", cfg.grain, 0, 60, 2, resetValue = 18) { v ->
+            cfg = cfg.copy(grain = v); saveCfg()
+        })
+        widgetCard.addView(stepperRow("corner radius", cfg.cornerRadiusDp.toInt(), 0, 40, 1, resetValue = 20, suffix = "dp") { v ->
+            cfg = cfg.copy(cornerRadiusDp = v.toFloat()); saveCfg()
+        })
+        widgetCard.addView(stepperRow("border width", cfg.borderWidthDp.toInt(), 0, 4, 1, resetValue = 1, suffix = "dp") { v ->
+            cfg = cfg.copy(borderWidthDp = v.toFloat()); saveCfg()
+        })
+        widgetCard.addView(stepperRow("gaps in", cfg.widgetPaddingDp.toInt(), 4, 32, 1, resetValue = 12, suffix = "dp") { v ->
+            cfg = cfg.copy(widgetPaddingDp = v.toFloat()); saveCfg()
+        })
+        widgetCard.addView(stepperRow("terminal text", cfg.terminalTextSizeSp.toInt(), 8, 16, 1, resetValue = 11, suffix = "sp") { v ->
+            cfg = cfg.copy(terminalTextSizeSp = v.toFloat()); saveCfg()
+        })
+        widgetCard.addView(stepperRow("terminal lines", cfg.terminalLines, 4, 24, 1, resetValue = 14) { v ->
+            cfg = cfg.copy(terminalLines = v); saveCfg()
+        })
+        widgetCard.addView(SettingsUi.controlRow(this, theme, "clock",
+            SettingsUi.segmented(this, listOf("shown", "hidden"), if (cfg.showClock) 0 else 1) { i ->
+                cfg = cfg.copy(showClock = i == 0); saveCfg()
+            }))
+        widgetCard.addView(SettingsUi.controlRow(this, theme, "quick buttons",
+            SettingsUi.segmented(this, listOf("shown", "hidden"), if (cfg.showQuickButtons) 0 else 1) { i ->
+                cfg = cfg.copy(showQuickButtons = i == 0); saveCfg()
+            }))
+
+        widgetCard.addView(valueRow("title", cfg.title) { newTitle ->
+            cfg = cfg.copy(title = newTitle); saveCfg()
+        })
+        widgetCard.addView(valueRow("open button", cfg.openLabel) { newLabel ->
+            cfg = cfg.copy(openLabel = newLabel); saveCfg()
+        })
+        widgetCard.addView(valueRow("quick button 1", cfg.quickButtons.getOrNull(0)?.first ?: "—") {
+            editQuickButton(0)
+        })
+        widgetCard.addView(valueRow("quick button 2", cfg.quickButtons.getOrNull(1)?.first ?: "—") {
+            editQuickButton(1)
+        })
+        widgetCard.addView(SettingsUi.text(this, "[ reset widget style ]", 14f, theme.dim).apply {
+            setPadding(0, SettingsUi.dp(this@StyleActivity, 12), 0, 0)
+            setOnClickListener {
+                val themeNow = MothSettings.theme(this@StyleActivity)
+                cfg = WidgetConfig().copy(
+                    fg = themeNow.fg, accent = themeNow.accent, dim = themeNow.dim,
+                    bg = themeNow.bg, bgGradientEnd = themeNow.gradientEnd
+                )
+                saveCfg()
+                recreate()
+            }
+        })
+
+        // ---- Terminal ----------------------------------------------------------
+        root.addView(SettingsUi.sectionTitle(this, "terminal"))
+        val terminalCard = SettingsUi.card(this, theme)
+        root.addView(terminalCard)
+
+        terminalCard.addView(stepperRow("font size", MothSettings.terminalFontDp, 10, 20, 1, resetValue = 14, suffix = "dp") { v ->
+            MothSettings.terminalFontDp = v
+        })
+        terminalCard.addView(SettingsUi.controlRow(this, theme, "cursor",
+            SettingsUi.segmented(this, listOf("block", "underline", "bar"), MothSettings.cursorStyle) { i ->
+                MothSettings.cursorStyle = i
+                MothSession.refreshCursorStyle()
+            }))
+        terminalCard.addView(SettingsUi.controlRow(this, theme, "keyboard suggestions",
+            SettingsUi.segmented(this, listOf("on", "off"), if (MothSettings.keyboardSuggestions) 0 else 1) { i ->
+                MothSettings.keyboardSuggestions = i == 0
+            }))
+        terminalCard.addView(SettingsUi.controlRow(this, theme, "extra keys bar",
+            SettingsUi.segmented(this, listOf("shown", "hidden"), if (MothSettings.showExtraKeys) 0 else 1) { i ->
+                MothSettings.showExtraKeys = i == 0
+            }))
+        terminalCard.addView(SettingsUi.text(
+            this, "font/cursor apply to terminals opened from now on; " +
+                "suggestions apply next time the keyboard opens.", 12f, theme.dim
+        ).apply { setPadding(0, SettingsUi.dp(this@StyleActivity, 6), 0, 0) })
+
+        refreshPreview()
+    }
+
+    // -------------------------------------------------------------- builders
+
+    private fun rebuildPresetCards() {
+        presetRow.removeAllViews()
+        for (preset in MothSettings.PRESETS) {
+            val selected = preset.name == theme.name
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                background = SettingsUi.rounded(
+                    this@StyleActivity, preset.surface, 16,
+                    strokeColor = if (selected) 0xFFFFFFFF.toInt() else 0xFF333333.toInt(),
+                    strokeDp = if (selected) 2 else 1
+                )
+                setPadding(SettingsUi.dp(this@StyleActivity, 6), SettingsUi.dp(this@StyleActivity, 6),
+                    SettingsUi.dp(this@StyleActivity, 6), SettingsUi.dp(this@StyleActivity, 8))
+                layoutParams = LinearLayout.LayoutParams(
+                    SettingsUi.dp(this@StyleActivity, 168), ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { marginEnd = SettingsUi.dp(this@StyleActivity, 10) }
+                isClickable = true
+                setOnClickListener {
+                    MothSettings.applyPreset(this@StyleActivity, preset)
+                    theme = preset
+                    MothSession.applyThemeToEmulator()
+                    rebuildPresetCards()
+                    refreshPreview()
+                }
+            }
+            // Colour block with fake terminal lines
+            val block = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                background = SettingsUi.rounded(this@StyleActivity, preset.bg, 10)
+                setPadding(SettingsUi.dp(this@StyleActivity, 10), SettingsUi.dp(this@StyleActivity, 10),
+                    SettingsUi.dp(this@StyleActivity, 10), SettingsUi.dp(this@StyleActivity, 10))
+            }
+            listOf(preset.fg, preset.dim, preset.accent).forEachIndexed { i, color ->
+                block.addView(View(this).apply {
+                    background = SettingsUi.rounded(this@StyleActivity, color, 3)
+                    layoutParams = LinearLayout.LayoutParams(
+                        SettingsUi.dp(this@StyleActivity, if (i == 1) 56 else 84),
+                        SettingsUi.dp(this@StyleActivity, 7)
+                    ).apply { bottomMargin = SettingsUi.dp(this@StyleActivity, 7) }
+                })
+            }
+            card.addView(block)
+            card.addView(SettingsUi.text(this, preset.name, 15f, preset.fg).apply {
+                setPadding(SettingsUi.dp(this@StyleActivity, 4), SettingsUi.dp(this@StyleActivity, 6), 0, 0)
+            })
+            // Colour dots
+            val dots = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                setPadding(SettingsUi.dp(this@StyleActivity, 4), SettingsUi.dp(this@StyleActivity, 4), 0, 0)
+            }
+            listOf(preset.bg, preset.surface, preset.fg, preset.accent).forEach { color ->
+                dots.addView(View(this).apply {
+                    background = SettingsUi.rounded(this@StyleActivity, color, 3)
+                    layoutParams = LinearLayout.LayoutParams(
+                        SettingsUi.dp(this@StyleActivity, 12), SettingsUi.dp(this@StyleActivity, 12)
+                    ).apply { marginEnd = SettingsUi.dp(this@StyleActivity, 5) }
+                })
+            }
+            card.addView(dots)
+            presetRow.addView(card)
+        }
+    }
+
+    private fun buildPreview(): View {
+        val frame = FrameLayout(this).apply {
+            layoutParams = SettingsUi.cardParams(this@StyleActivity)
+            background = SettingsUi.rounded(this@StyleActivity, theme.surface, 18)
+            setPadding(SettingsUi.dp(this@StyleActivity, 10), SettingsUi.dp(this@StyleActivity, 10),
+                SettingsUi.dp(this@StyleActivity, 10), SettingsUi.dp(this@StyleActivity, 10))
+        }
+        val inner = FrameLayout(this).apply {
+            layoutParams = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, SettingsUi.dp(this@StyleActivity, 168)
+            )
+        }
+        previewImage = ImageView(this).apply {
+            scaleType = ImageView.ScaleType.FIT_XY
+            layoutParams = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        }
+        inner.addView(previewImage)
+
+        val overlay = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+            )
+            setPadding(SettingsUi.dp(this@StyleActivity, 14), SettingsUi.dp(this@StyleActivity, 12),
+                SettingsUi.dp(this@StyleActivity, 14), SettingsUi.dp(this@StyleActivity, 12))
+        }
+        previewTitle = SettingsUi.text(this, cfg.title, 14f, cfg.fg, bold = true)
+        previewStatus = SettingsUi.text(this, "Arch Linux", 11f, cfg.accent)
+        val headerRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            addView(previewTitle)
+            val spacer = View(this@StyleActivity).apply {
+                layoutParams = LinearLayout.LayoutParams(0, 1, 1f)
+            }
+            addView(spacer)
+            addView(previewStatus)
+        }
+        overlay.addView(headerRow)
+        previewBody = SettingsUi.text(this, "❯ ls\nDocuments  Projects  notes.md\n❯ opencode", 12f, cfg.fg).apply {
+            setPadding(0, SettingsUi.dp(this@StyleActivity, 10), 0, 0)
+        }
+        overlay.addView(previewBody)
+        val spacer2 = View(this).apply {
+            layoutParams = LinearLayout.LayoutParams(1, 0, 1f)
+        }
+        overlay.addView(spacer2)
+        previewButtons = SettingsUi.text(this, buttonsPreviewText(), 12f, cfg.accent)
+        overlay.addView(previewButtons)
+        inner.addView(overlay)
+        frame.addView(inner)
+        return frame
+    }
+
+    private fun buttonsPreviewText(): String {
+        val labels = cfg.quickButtons.map { it.first }
+        return listOf(cfg.openLabel) .plus(labels).joinToString("   ")
+    }
+
+    private fun refreshPreview() {
+        if (!::previewImage.isInitialized) return
+        previewImage.setImageBitmap(MothWidgetProvider.backgroundBitmap(cfg))
+        previewTitle.text = cfg.title
+        previewTitle.setTextColor(cfg.fg)
+        previewStatus.setTextColor(cfg.accent)
+        previewStatus.visibility = if (cfg.showClock) View.VISIBLE else View.GONE
+        previewBody.setTextColor(cfg.fg)
+        previewBody.textSize = cfg.terminalTextSizeSp
+        previewButtons.text = buttonsPreviewText()
+        previewButtons.setTextColor(cfg.accent)
+        previewButtons.visibility = if (cfg.showQuickButtons) View.VISIBLE else View.GONE
+    }
+
+    private fun saveCfg() {
+        WidgetConfig.save(this, cfg)
+        MothWidgetProvider.updateAll(this)
+        refreshPreview()
+    }
+
+    /** − value + stepper with a [reset] link, in Omalauncher style. */
+    private fun stepperRow(
+        label: String, initial: Int, min: Int, max: Int, step: Int,
+        resetValue: Int, suffix: String = "", onChange: (Int) -> Unit
+    ): View {
+        var value = initial
+        val (pill, valueView) = SettingsUi.stepper(this, theme, "$value$suffix")
+        fun apply(newValue: Int) {
+            value = newValue.coerceIn(min, max)
+            valueView.text = "$value$suffix"
+            onChange(value)
+        }
+        SettingsUi.stepperActions(valueView, { apply(value - step) }, { apply(value + step) })
+
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, SettingsUi.dp(this@StyleActivity, 7), 0, SettingsUi.dp(this@StyleActivity, 7))
+        }
+        row.addView(SettingsUi.text(this, label, 15f, theme.dim).apply {
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        row.addView(pill)
+        row.addView(SettingsUi.text(this, "[reset]", 12f, theme.dim).apply {
+            setPadding(SettingsUi.dp(this@StyleActivity, 10), 0, 0, 0)
+            setOnClickListener { apply(resetValue) }
+        })
+        return row
+    }
+
+    /** Label + current value, tap to edit in a dialog. */
+    private fun valueRow(label: String, value: String, onTap: (String) -> Unit): View {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, SettingsUi.dp(this@StyleActivity, 10), 0, SettingsUi.dp(this@StyleActivity, 10))
+            isClickable = true
+            setOnClickListener {
+                val edit = EditText(this@StyleActivity).apply {
+                    setText(value)
+                    setSingleLine(true)
+                }
+                AlertDialog.Builder(this@StyleActivity)
+                    .setTitle(label)
+                    .setView(edit)
+                    .setPositiveButton("save") { _, _ -> onTap(edit.text.toString()) }
+                    .setNegativeButton("cancel", null)
+                    .show()
+            }
+        }
+        row.addView(SettingsUi.text(this, label, 15f, theme.dim).apply {
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        row.addView(SettingsUi.text(this, value, 14f, theme.fg))
+        return row
+    }
+
+    private fun editQuickButton(index: Int) {
+        val current = cfg.quickButtons.getOrNull(index)
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(SettingsUi.dp(this@StyleActivity, 20), SettingsUi.dp(this@StyleActivity, 8),
+                SettingsUi.dp(this@StyleActivity, 20), 0)
+        }
+        val labelEdit = EditText(this).apply {
+            hint = "label"; setText(current?.first ?: ""); setSingleLine(true)
+        }
+        val commandEdit = EditText(this).apply {
+            hint = "command"; setText(current?.second ?: ""); setSingleLine(true)
+        }
+        container.addView(labelEdit)
+        container.addView(commandEdit)
+        AlertDialog.Builder(this)
+            .setTitle("quick button ${index + 1}")
+            .setView(container)
+            .setPositiveButton("save") { _, _ ->
+                val label = labelEdit.text.toString()
+                val command = commandEdit.text.toString()
+                if (label.isNotBlank() && command.isNotBlank()) {
+                    val buttons = cfg.quickButtons.toMutableList()
+                    while (buttons.size <= index) buttons.add("" to "")
+                    buttons[index] = label to command
+                    cfg = cfg.copy(quickButtons = buttons.filter { it.first.isNotBlank() })
+                    saveCfg()
+                    recreate()
+                }
+            }
+            .setNegativeButton("cancel", null)
+            .show()
+    }
+}
