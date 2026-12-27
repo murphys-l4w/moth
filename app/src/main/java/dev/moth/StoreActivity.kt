@@ -110,7 +110,7 @@ class StoreActivity : Activity() {
                     widgets = result
                     showingBuiltin = false
                     statusView.text = if (result.isEmpty()) "catalog is empty — try another source"
-                        else "${result.size} widgets · tap status to retry"
+                        else "${result.size} widgets from GitHub"
                 } else {
                     widgets = StoreManager.builtinWidgets()
                     showingBuiltin = true
@@ -177,16 +177,19 @@ class StoreActivity : Activity() {
                     topMargin = SettingsUi.dp(this@StoreActivity, 2)
                 }
 
-                val nameRow = LinearLayout(this@StoreActivity).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    gravity = Gravity.CENTER_VERTICAL
-                }
-                nameRow.addView(SettingsUi.text(this@StoreActivity, "", 18f, theme.fg).apply {
+                // Stacked (not side-by-side): a long @author handle otherwise
+                // squeezes the widget name into a narrow wrapping column.
+                addView(SettingsUi.text(this@StoreActivity, "", 18f, theme.fg).apply {
                     tag = "name"
-                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                    maxLines = 2
+                    ellipsize = android.text.TextUtils.TruncateAt.END
                 })
-                nameRow.addView(SettingsUi.text(this@StoreActivity, "", 13f, theme.dim).apply { tag = "author" })
-                addView(nameRow)
+                addView(SettingsUi.text(this@StoreActivity, "", 12f, theme.dim).apply {
+                    tag = "author"
+                    setPadding(0, SettingsUi.dp(this@StoreActivity, 3), 0, 0)
+                    maxLines = 1
+                    ellipsize = android.text.TextUtils.TruncateAt.END
+                })
 
                 addView(SettingsUi.text(this@StoreActivity, "", 13f, theme.dim).apply {
                     tag = "desc"
