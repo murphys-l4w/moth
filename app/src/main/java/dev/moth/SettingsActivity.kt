@@ -98,6 +98,20 @@ class SettingsActivity : Activity() {
         packagesRow.setOnClickListener { showPackagesDialog() }
         root.addView(packagesRow)
 
+        // Apps (Android app drawer with search)
+        val (appsRow, _) = SettingsUi.rowCard(this, theme, "apps", "search & open all Android apps")
+        appsRow.setOnClickListener {
+            startActivity(Intent(this, AppsActivity::class.java))
+        }
+        root.addView(appsRow)
+
+        // Files (Linux home + picked phone folders)
+        val (filesRow, _) = SettingsUi.rowCard(this, theme, "files", "Linux home + folders you pick")
+        filesRow.setOnClickListener {
+            startActivity(Intent(this, FilesActivity::class.java))
+        }
+        root.addView(filesRow)
+
         // Gestures (mini terminal swipes)
         val (gesturesRow, gesturesSub) = SettingsUi.rowCard(this, theme, "gestures", gesturesText())
         gesturesSubtitle = gesturesSub
@@ -349,12 +363,46 @@ class SettingsActivity : Activity() {
             "python" to "python",
             "nodejs + npm" to "nodejs npm",
             "ripgrep + fd" to "ripgrep fd",
-            "tmux" to "tmux"
+            "tmux" to "tmux",
+            "Nethack (terminal roguelike)" to "nethack"
         )
+        val labels = listOf("Custom package…", "AUR helper yay (experimental)") +
+            packages.map { it.first }
         AlertDialog.Builder(this)
             .setTitle("packages · pacman -Sy")
-            .setItems(packages.map { it.first }.toTypedArray()) { _, which ->
-                sendCommandAndOpenTerminal("pacman -Sy --noconfirm --needed ${packages[which].second}\r")
+            .setItems(labels.toTypedArray()) { _, which ->
+                when (which) {
+                    0 -> showCustomPackageDialog()
+                    1 -> sendCommandAndOpenTerminal(
+                        "id builder >/dev/null 2>&1 || useradd -m builder; " +
+                            "su builder -c 'cd /tmp && rm -rf yay-bin && " +
+                            "git clone https://aur.archlinux.org/yay-bin.git && cd yay-bin && " +
+                            "makepkg -si --noconfirm --skippgpcheck'\r"
+                    )
+                    else -> sendCommandAndOpenTerminal(
+                        "pacman -Sy --noconfirm --needed ${packages[which - 2].second}\r"
+                    )
+                }
+            }
+            .setNegativeButton("cancel", null)
+            .show()
+    }
+
+    private fun showCustomPackageDialog() {
+        val edit = android.widget.EditText(this).apply {
+            hint = "package name (e.g. wget)"
+            setSingleLine(true)
+        }
+        AlertDialog.Builder(this)
+            .setTitle("install package")
+            .setView(edit)
+            .setPositiveButton("install") { _, _ ->
+                val name = edit.text.toString().trim()
+                if (name.matches(Regex("[A-Za-z0-9@._+\\-]+"))) {
+                    sendCommandAndOpenTerminal("pacman -Sy --noconfirm --needed $name\r")
+                } else {
+                    android.widget.Toast.makeText(this, "Invalid package name", android.widget.Toast.LENGTH_LONG).show()
+                }
             }
             .setNegativeButton("cancel", null)
             .show()

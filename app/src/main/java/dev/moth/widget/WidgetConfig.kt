@@ -42,6 +42,10 @@ data class WidgetConfig(
     val frostOpacity: Float = 0.78f,
     /** Frost grain amount 0..60 (0 = smooth glass). */
     val grain: Int = 18,
+    /** Widget face: "terminal" | "clock" | "sysinfo". */
+    val face: String = "terminal",
+    /** Use the user-picked wallpaper image (filesDir/wallpaper.img) frosted behind the widget. */
+    val wallpaperEnabled: Boolean = false,
     val cornerRadiusDp: Float = 20f,
     /** Frost glass edge highlight width (widget bitmap stroke). 0 = borderless (default). */
     val borderWidthDp: Float = 0f,
@@ -70,6 +74,8 @@ data class WidgetConfig(
           "frostEnabled": true,
           "frostOpacity": 0.78,
           "grain": 18,
+          "face": "terminal",
+          "wallpaperEnabled": false,
           "cornerRadiusDp": 20,
           "borderWidthDp": 0,
           "widgetPaddingDp": 12,
@@ -115,6 +121,9 @@ data class WidgetConfig(
                     frostOpacity = json.optDouble("frostOpacity", defaults.frostOpacity.toDouble()).toFloat()
                         .coerceIn(0.35f, 0.98f),
                     grain = json.optInt("grain", defaults.grain).coerceIn(0, 60),
+                    face = json.optString("face", defaults.face)
+                        .takeIf { it in setOf("terminal", "clock", "sysinfo") } ?: "terminal",
+                    wallpaperEnabled = json.optBoolean("wallpaperEnabled", defaults.wallpaperEnabled),
                     cornerRadiusDp = json.optDouble("cornerRadiusDp", defaults.cornerRadiusDp.toDouble()).toFloat()
                         .coerceIn(0f, 48f),
                     borderWidthDp = json.optDouble("borderWidthDp", defaults.borderWidthDp.toDouble()).toFloat()
@@ -127,7 +136,7 @@ data class WidgetConfig(
                 val buttons = json.optJSONArray("quickButtons")
                 if (buttons != null && buttons.length() > 0) {
                     val list = mutableListOf<Pair<String, String>>()
-                    for (i in 0 until minOf(buttons.length(), 2)) {
+                    for (i in 0 until minOf(buttons.length(), 3)) {
                         val item: JSONObject = buttons.optJSONObject(i) ?: continue
                         val label = item.optString("label")
                         val command = item.optString("command")
@@ -164,6 +173,8 @@ data class WidgetConfig(
                 .put("frostEnabled", cfg.frostEnabled)
                 .put("frostOpacity", cfg.frostOpacity.toDouble())
                 .put("grain", cfg.grain)
+                .put("face", cfg.face)
+                .put("wallpaperEnabled", cfg.wallpaperEnabled)
                 .put("cornerRadiusDp", cfg.cornerRadiusDp.toDouble())
                 .put("borderWidthDp", cfg.borderWidthDp.toDouble())
                 .put("widgetPaddingDp", cfg.widgetPaddingDp.toDouble())

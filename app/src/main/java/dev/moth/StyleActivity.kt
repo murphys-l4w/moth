@@ -24,6 +24,10 @@ import dev.moth.widget.WidgetConfig
  */
 class StyleActivity : Activity() {
 
+    companion object {
+        private const val REQ_PICK_WALLPAPER = 43
+    }
+
     private lateinit var theme: MothSettings.Theme
     private var cfg: WidgetConfig = WidgetConfig()
     private lateinit var previewImage: ImageView
@@ -126,6 +130,15 @@ class StyleActivity : Activity() {
             SettingsUi.segmented(this, listOf("shown", "hidden"), if (cfg.showQuickButtons) 0 else 1) { i ->
                 cfg = cfg.copy(showQuickButtons = i == 0); saveCfg()
             }))
+        widgetCard.addView(SettingsUi.controlRow(this, theme, "face",
+            SettingsUi.segmented(this, listOf("terminal", "clock", "sysinfo"),
+                listOf("terminal", "clock", "sysinfo").indexOf(cfg.face).coerceAtLeast(0)) { i ->
+                cfg = cfg.copy(face = listOf("terminal", "clock", "sysinfo")[i]); saveCfg()
+            }))
+
+        widgetCard.addView(valueRow("wallpaper", if (cfg.wallpaperEnabled) "on · your image" else "off") {
+            showWallpaperDialog()
+        })
 
         widgetCard.addView(valueRow("title", cfg.title) { newTitle ->
             cfg = cfg.copy(title = newTitle); saveCfg()
@@ -138,6 +151,9 @@ class StyleActivity : Activity() {
         })
         widgetCard.addView(valueRow("quick button 2", cfg.quickButtons.getOrNull(1)?.first ?: "—") {
             editQuickButton(1)
+        })
+        widgetCard.addView(valueRow("quick button 3", cfg.quickButtons.getOrNull(2)?.first ?: "—") {
+            editQuickButton(2)
         })
         widgetCard.addView(SettingsUi.text(this, "[ reset widget style ]", 14f, theme.dim).apply {
             setPadding(0, SettingsUi.dp(this@StyleActivity, 12), 0, 0)
@@ -324,7 +340,7 @@ class StyleActivity : Activity() {
 
     private fun refreshPreview() {
         if (!::previewImage.isInitialized) return
-        previewImage.setImageBitmap(MothWidgetProvider.backgroundBitmap(cfg))
+        previewImage.setImageBitmap(MothWidgetProvider.backgroundBitmap(this, cfg))
         previewTitle.text = cfg.title
         previewTitle.setTextColor(cfg.fg)
         // Right side of the preview header mirrors the real widget: clock
@@ -342,7 +358,22 @@ class StyleActivity : Activity() {
         previewStatus.maxLines = 1
         previewStatus.ellipsize = android.text.TextUtils.TruncateAt.END
         previewBody.setTextColor(cfg.fg)
-        previewBody.textSize = cfg.terminalTextSizeSp
+        when (cfg.face) {
+            "clock" -> {
+                previewBody.text = java.text.SimpleDateFormat(
+                    "HH:mm", java.util.Locale.getDefault()
+                ).format(java.util.Date())
+                previewBody.textSize = 34f
+            }
+            "sysinfo" -> {
+                previewBody.text = MothWidgetProvider.sysinfoText(this)
+                previewBody.textSize = cfg.terminalTextSizeSp
+            }
+            else -> {
+                previewBody.text = "❯ ls\nDocuments  Projects  notes.md\n❯ opencode"
+                previewBody.textSize = cfg.terminalTextSizeSp
+            }
+        }
         previewButtons.text = buttonsPreviewText()
         previewButtons.setTextColor(cfg.accent)
         previewButtons.visibility = if (cfg.showQuickButtons) View.VISIBLE else View.GONE
@@ -409,6 +440,67 @@ class StyleActivity : Activity() {
         })
         row.addView(SettingsUi.text(this, value, 14f, theme.fg))
         return row
+    }
+
+    private fun showWallpaperDialog() {
+        AlertDialog.Builder(this)
+            .setTitle("widget wallpaper")
+            .setItems(arrayOf("Pick an image…", "Use Moth live wallpaper…", "Clear image")) { _, which ->
+                when (which) {
+                    0 -> {
+                        val intent = android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT).apply {
+                            addCategory(android.content.Intent.CATEGORY_OPENABLE)
+                            type = "image/*"
+                        }
+                        @Suppress("DEPRECATION")
+                        startActivityForResult(intent, REQ_PICK_WALLPAPER)
+                    }
+                    1 -> {
+                        try {
+                            val intent = android.content.Intent(
+                                android.app.WallpaperManager.ACTION_CHANGE_LIVE_WALLPAPER
+                            ).putExtra(
+                                android.app.WallpaperManager.EXTRA_LIVE_WALLPAPER_COMPONENT,
+                                android.content.ComponentName(
+                                    this, dev.moth.wallpaper.MothWallpaperService::class.java
+                                )
+                            )
+                            startActivity(intent)
+                        } catch (_: Exception) {
+                            android.widget.Toast.makeText(
+                                this, "Live wallpaper picker unavailable on this device",
+                                android.widget.Toast.LENGTH_LONG
+                            ).show()
+                        }
+                    }
+                    else -> {
+                        dev.moth.arch.ArchBootstrap.wallpaperFile(this).delete()
+                        cfg = cfg.copy(wallpaperEnabled = false)
+                        saveCfg()
+                        recreate()
+                    }
+                }
+            }
+            .setNegativeButton("cancel", null)
+            .show()
+    }
+
+    @Suppress("DEPRECATION")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != REQ_PICK_WALLPAPER || resultCode != RESULT_OK) return
+        val uri = data?.data ?: return
+        try {
+            val dest = dev.moth.arch.ArchBootstrap.wallpaperFile(this)
+            contentResolver.openInputStream(uri)?.use { input ->
+                dest.outputStream().use { input.copyTo(it) }
+            }
+            cfg = cfg.copy(wallpaperEnabled = true)
+            saveCfg()
+            recreate()
+        } catch (e: Exception) {
+            android.widget.Toast.makeText(this, "Could not load image: $e", android.widget.Toast.LENGTH_LONG).show()
+        }
     }
 
     private fun editQuickButton(index: Int) {

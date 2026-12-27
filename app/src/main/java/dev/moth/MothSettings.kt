@@ -48,6 +48,67 @@ object MothSettings {
             bg = 0xFF171310.toInt(), surface = 0xFF241C16.toInt(),
             fg = 0xFFEDE3D3.toInt(), dim = 0xFFA8977D.toInt(),
             accent = 0xFFE0A458.toInt(), gradientEnd = 0xFF2B2016.toInt()
+        ),
+        // Omarchy-style palette themes (values from the upstream themes).
+        Theme(
+            "Tokyo Night",
+            bg = 0xFF1A1B26.toInt(), surface = 0xFF24283B.toInt(),
+            fg = 0xFFC0CAF5.toInt(), dim = 0xFF565F89.toInt(),
+            accent = 0xFF7AA2F7.toInt(), gradientEnd = 0xFF1F2335.toInt()
+        ),
+        Theme(
+            "Catppuccin Mocha",
+            bg = 0xFF1E1E2E.toInt(), surface = 0xFF313244.toInt(),
+            fg = 0xFFCDD6F4.toInt(), dim = 0xFF7F849C.toInt(),
+            accent = 0xFFCBA6F7.toInt(), gradientEnd = 0xFF181825.toInt()
+        ),
+        Theme(
+            "Catppuccin Latte",
+            bg = 0xFFEFF1F5.toInt(), surface = 0xFFE6E9EF.toInt(),
+            fg = 0xFF4C4F69.toInt(), dim = 0xFF8C8FA1.toInt(),
+            accent = 0xFF8839EF.toInt(), gradientEnd = 0xFFCCD0DA.toInt()
+        ),
+        Theme(
+            "Gruvbox",
+            bg = 0xFF282828.toInt(), surface = 0xFF3C3836.toInt(),
+            fg = 0xFFEBDBB2.toInt(), dim = 0xFF928374.toInt(),
+            accent = 0xFFFE8019.toInt(), gradientEnd = 0xFF32302F.toInt()
+        ),
+        Theme(
+            "Gruvbox Light",
+            bg = 0xFFFBF1C7.toInt(), surface = 0xFFF2E5BC.toInt(),
+            fg = 0xFF3C3836.toInt(), dim = 0xFF928374.toInt(),
+            accent = 0xFFAF3A03.toInt(), gradientEnd = 0xFFEFD9A7.toInt()
+        ),
+        Theme(
+            "Nord",
+            bg = 0xFF2E3440.toInt(), surface = 0xFF3B4252.toInt(),
+            fg = 0xFFD8DEE9.toInt(), dim = 0xFF616E88.toInt(),
+            accent = 0xFF88C0D0.toInt(), gradientEnd = 0xFF242933.toInt()
+        ),
+        Theme(
+            "Rose Pine",
+            bg = 0xFF191724.toInt(), surface = 0xFF1F1D2E.toInt(),
+            fg = 0xFFE0DEF4.toInt(), dim = 0xFF908CAA.toInt(),
+            accent = 0xFFEB6F92.toInt(), gradientEnd = 0xFF121019.toInt()
+        ),
+        Theme(
+            "Rose Pine Moon",
+            bg = 0xFF232136.toInt(), surface = 0xFF2A273F.toInt(),
+            fg = 0xFFE0DEF4.toInt(), dim = 0xFF908CAA.toInt(),
+            accent = 0xFF9CCFD8.toInt(), gradientEnd = 0xFF1B1930.toInt()
+        ),
+        Theme(
+            "Kanagawa",
+            bg = 0xFF1F1F28.toInt(), surface = 0xFF2A2A37.toInt(),
+            fg = 0xFFDCD7BA.toInt(), dim = 0xFF727169.toInt(),
+            accent = 0xFF7E9CD8.toInt(), gradientEnd = 0xFF16161D.toInt()
+        ),
+        Theme(
+            "Everforest",
+            bg = 0xFF272E33.toInt(), surface = 0xFF333C43.toInt(),
+            fg = 0xFFD3C6AA.toInt(), dim = 0xFF859289.toInt(),
+            accent = 0xFFA7C080.toInt(), gradientEnd = 0xFF21282D.toInt()
         )
     )
 
@@ -85,6 +146,9 @@ object MothSettings {
         )
         WidgetConfig.save(context, cfg)
         MothWidgetProvider.updateAll(context)
+        // Theme applied to Linux too: export into the Arch rootfs for
+        // terminal apps/shells that read ~/.config/moth/theme.env.
+        dev.moth.arch.ArchBootstrap.writeThemeEnv(context, theme)
     }
 
     // -- terminal / behaviour prefs ------------------------------------------

@@ -3,4 +3,5 @@
     <string name="app_name">Moth</string>
     <string name="widget_name">Moth — Arch terminal</string>
     <string name="widget_description">Live Arch Linux terminal output on your home screen. Tap to open the full terminal.</string>
+    <string name="wallpaper_desc">Moth theme — animated gradient that follows your selected theme (Settings → Style)</string>
 </resources>

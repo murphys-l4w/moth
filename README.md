@@ -57,6 +57,31 @@ extra-keys bar. Everything writes through to the same
 `~/.moth/widget.json` / settings store, so values set in the app and
 values edited in the terminal (e.g. by OpenCode) stay in sync.
 
+### Omarchy-style themes, faces, drawer & files
+
+- **14 built-in themes** (Vantablack, White, Graphite, Ember, Tokyo Night,
+  Catppuccin Mocha/Latte, Gruvbox (+Light), Nord, Rose Pine (+Moon),
+  Kanagawa, Everforest). A preset recolors the app, widget, mini terminal,
+  and terminal palette — and is exported into Arch at
+  `~/.config/moth/theme.env` (sourced by login shells) so Linux-side tools
+  share it. **Moth live wallpaper** (animated theme gradient) is available
+  in the system wallpaper picker and follows the selected theme.
+- **Widget faces**: `terminal` (live output), `clock` (big time + date),
+  `sysinfo` (device/battery/storage/Arch status) — Settings → Style → face.
+  Up to **3 quick-command buttons**, editable in Style.
+- **Widget wallpaper**: pick any image; it's downscaled (blurred) and
+  frosted under the widget tint. Or set the live wallpaper instead.
+- **Apps drawer** (Settings → apps): searchable list of all Android apps.
+- **Files** (Settings → files): browse the Linux home (`/root`) and phone
+  folders you pick; open in terminal, share, rename, delete.
+- **Packages**: one-tap pacman installs, custom package names, and an
+  experimental AUR helper (yay-bin) install.
+
+By design Moth stays a widget + terminal (it runs on top of your stock
+launcher — One UI, Pixel, anything) rather than replacing the home screen;
+there's no Wayland compositor or graphical Linux apps. Graphical apps via
+Termux:X11-style bridges are a possible future direction.
+
 ## Updates (in-app)
 
 Moth checks GitHub Releases for a newer version on launch (throttled to

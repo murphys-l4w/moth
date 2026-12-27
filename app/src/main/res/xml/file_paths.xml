@@ -2,4 +2,7 @@
 <!-- Only the in-app updater's download cache is shared (with the system installer). -->
 <paths>
     <cache-path name="updates" path="updates/" />
+    <!-- Linux files shared from the Files screen. -->
+    <files-path name="arch" path="arch-rootfs/" />
+    <files-path name="config" path="moth-widget.json" />
 </paths>

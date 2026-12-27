@@ -33,6 +33,16 @@
             android:configChanges="orientation|screenSize|keyboardHidden|screenLayout|uiMode"
             android:windowSoftInputMode="adjustResize" />
         <activity
+            android:name=".AppsActivity"
+            android:exported="true"
+            android:configChanges="orientation|screenSize|keyboardHidden|screenLayout|uiMode"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name=".FilesActivity"
+            android:exported="true"
+            android:configChanges="orientation|screenSize|keyboardHidden|screenLayout|uiMode"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
             android:name=".StyleActivity"
             android:exported="true"
             android:configChanges="orientation|screenSize|keyboardHidden|screenLayout|uiMode"
@@ -46,6 +56,20 @@
             android:configChanges="orientation|screenSize|keyboardHidden|screenLayout|uiMode"
             android:theme="@style/Theme.Moth.Mini"
             android:windowSoftInputMode="adjustResize|stateVisible" />
+
+        <!-- Moth live wallpaper: animated theme gradient (follows Settings → Style theme). -->
+        <service
+            android:name=".wallpaper.MothWallpaperService"
+            android:exported="true"
+            android:label="Moth"
+            android:permission="android.permission.BIND_WALLPAPER">
+            <intent-filter>
+                <action android:name="android.service.wallpaper.WallpaperService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.service.wallpaper"
+                android:resource="@xml/wallpaper" />
+        </service>
 
         <!-- Shares downloaded update APKs with the system installer. -->
         <provider

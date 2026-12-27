@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Build
 import android.system.Os
 import android.util.Log
+import dev.moth.MothSettings
 import org.apache.commons.compress.archivers.tar.TarArchiveInputStream
 import org.apache.commons.compress.compressors.gzip.GzipCompressorInputStream
 import java.io.BufferedInputStream
@@ -30,6 +31,33 @@ object ArchBootstrap {
 
     /** Widget customisation JSON; inside Arch it appears at ~/.moth/widget.json. */
     fun widgetConfigFile(context: Context): File = File(context.filesDir, "moth-widget.json")
+
+    /** User-picked widget wallpaper image (frosted behind the widget tint). */
+    fun wallpaperFile(context: Context): File = File(context.filesDir, "wallpaper.img")
+
+    /**
+     * Exports the active theme into Arch at ~/.config/moth/theme.env (+ theme.conf),
+     * so Linux-side tools/shells share the phone theme. No-op without a rootfs.
+     */
+    fun writeThemeEnv(context: Context, theme: MothSettings.Theme, root: File = rootfsDir(context)) {
+        try {
+            if (!root.exists()) return
+            fun hex(c: Int): String = String.format("#%06X", c and 0xFFFFFF)
+            val dir = File(root, "root/.config/moth").apply { mkdirs() }
+            val lines = listOf(
+                "MOTH_THEME=\"${theme.name}\"",
+                "MOTH_BG=\"${hex(theme.bg)}\"",
+                "MOTH_SURFACE=\"${hex(theme.surface)}\"",
+                "MOTH_FG=\"${hex(theme.fg)}\"",
+                "MOTH_DIM=\"${hex(theme.dim)}\"",
+                "MOTH_ACCENT=\"${hex(theme.accent)}\"",
+                "MOTH_GRADIENT_END=\"${hex(theme.gradientEnd)}\""
+            )
+            File(dir, "theme.env").writeText(lines.joinToString("\n") { "export $it" } + "\n")
+            File(dir, "theme.conf").writeText(lines.joinToString("\n") + "\n")
+        } catch (_: Exception) { /* theme export is best-effort */
+        }
+    }
 
     private fun marker(context: Context): File = File(rootfsDir(context), ".moth-ready")
 
@@ -225,8 +253,13 @@ object ArchBootstrap {
         try {
             val profileDir = File(root, "etc/profile.d").apply { mkdirs() }
             File(profileDir, "moth.sh").writeText(
-                "export PATH=\"\$HOME/.opencode/bin:\$HOME/.local/bin:\$PATH\"\n"
+                "export PATH=\"\$HOME/.opencode/bin:\$HOME/.local/bin:\$PATH\"\n" +
+                    "[ -f \"\$HOME/.config/moth/theme.env\" ] && . \"\$HOME/.config/moth/theme.env\"\n"
             )
+        } catch (_: Exception) { }
+        try {
+            MothSettings.init(context)
+            writeThemeEnv(context, MothSettings.theme(context), root)
         } catch (_: Exception) { }
         try {
             val bashrc = File(root, "root/.bashrc")

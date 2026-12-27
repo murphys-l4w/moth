@@ -6,6 +6,7 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import android.content.res.ColorStateList
 import android.graphics.Bitmap
@@ -118,13 +119,31 @@ class MothWidgetProvider : AppWidgetProvider() {
             // NOTE: no reflection padding setters — some launchers (Samsung)
             // fail the whole widget bind on reflective RemoteViews actions
             // they don't like, which surfaces as "Couldn't add widget".
-            runCatching { views.setImageViewBitmap(R.id.widgetBg, backgroundBitmap(cfg)) }
-            views.setTextViewText(R.id.widgetTitle, cfg.title)
-            views.setTextViewText(R.id.widgetTerminal, WidgetState.lines(context))
-            views.setTextViewText(
-                R.id.widgetStatus,
-                cfg.statusPrefix + WidgetState.status(context)
-            )
+            runCatching { views.setImageViewBitmap(R.id.widgetBg, backgroundBitmap(context, cfg)) }
+
+            // Face resolution: terminal (default) / clock / sysinfo.
+            var titleText = cfg.title
+            var statusText = cfg.statusPrefix + WidgetState.status(context)
+            var terminalText = WidgetState.lines(context)
+            var terminalSize = cfg.terminalTextSizeSp
+            var hideCommandButtons = false
+            when (cfg.face) {
+                "clock" -> {
+                    terminalText = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
+                    terminalSize = 42f
+                    statusText = SimpleDateFormat("EEE, d MMM", Locale.getDefault()).format(Date())
+                    hideCommandButtons = true
+                }
+                "sysinfo" -> {
+                    titleText = "${Build.MANUFACTURER} ${Build.MODEL}"
+                    statusText = "sysinfo"
+                    terminalText = sysinfoText(context)
+                }
+            }
+
+            views.setTextViewText(R.id.widgetTitle, titleText)
+            views.setTextViewText(R.id.widgetTerminal, terminalText)
+            views.setTextViewText(R.id.widgetStatus, statusText)
             views.setTextViewText(
                 R.id.widgetClock,
                 SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
@@ -141,7 +160,7 @@ class MothWidgetProvider : AppWidgetProvider() {
             // across launchers must never kill the widget update).
             runCatching {
                 views.setTextViewTextSize(
-                    R.id.widgetTerminal, TypedValue.COMPLEX_UNIT_SP, cfg.terminalTextSizeSp
+                    R.id.widgetTerminal, TypedValue.COMPLEX_UNIT_SP, terminalSize
                 )
             }
             runCatching { views.setInt(R.id.widgetTerminal, "setMaxLines", cfg.terminalLines) }
@@ -160,12 +179,14 @@ class MothWidgetProvider : AppWidgetProvider() {
             textColor(R.id.widgetOpen, cfg.accent)
             textColor(R.id.widgetFastfetch, cfg.fg)
             textColor(R.id.widgetPacman, cfg.fg)
+            textColor(R.id.widgetQuick3, cfg.fg)
             textColor(R.id.widgetRefresh, cfg.dim)
 
             views.setTextViewText(R.id.widgetOpen, cfg.openLabel)
-            val quickViews = listOf(R.id.widgetFastfetch, R.id.widgetPacman)
+            val quickViews = listOf(R.id.widgetFastfetch, R.id.widgetPacman, R.id.widgetQuick3)
+            val effectiveButtons = if (hideCommandButtons) emptyList() else cfg.quickButtons
             quickViews.forEachIndexed { index, id ->
-                val button = cfg.quickButtons.getOrNull(index)
+                val button = effectiveButtons.getOrNull(index)
                 views.setViewVisibility(id, if (button != null) View.VISIBLE else View.GONE)
                 if (button != null) {
                     views.setTextViewText(id, button.first)
@@ -196,7 +217,7 @@ class MothWidgetProvider : AppWidgetProvider() {
             views.setOnClickPendingIntent(
                 R.id.widgetRefresh,
                 PendingIntent.getBroadcast(
-                    context, widgetId * 10 + 4, refreshIntent,
+                    context, widgetId * 10 + 9, refreshIntent,
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
                 )
             )
@@ -215,9 +236,9 @@ class MothWidgetProvider : AppWidgetProvider() {
          * shows through, tinted), with soft accent blobs, fine grain noise
          * and a bright glass edge. Tune via frostOpacity/grain in the config.
          */
-        fun backgroundBitmap(cfg: WidgetConfig): Bitmap =
+        fun backgroundBitmap(context: Context, cfg: WidgetConfig): Bitmap =
             try {
-                backgroundBitmapFull(cfg)
+                backgroundBitmapFull(context, cfg)
             } catch (t: Throwable) {
                 // Never let cosmetics kill the widget/settings: solid fallback.
                 Bitmap.createBitmap(720, 520, Bitmap.Config.ARGB_8888).apply {
@@ -225,7 +246,60 @@ class MothWidgetProvider : AppWidgetProvider() {
                 }
             }
 
-        private fun backgroundBitmapFull(cfg: WidgetConfig): Bitmap {
+        // Decoded/downscaled user wallpaper, cached by file stamp (updates
+        // fire on every terminal snapshot — decoding per update would jank).
+        private var cachedWallpaper: Bitmap? = null
+        private var cachedWallpaperKey: Long = -1L
+
+        private fun wallpaperBitmap(context: Context): Bitmap? {
+            val file = dev.moth.arch.ArchBootstrap.wallpaperFile(context)
+            if (!file.exists()) return null
+            val key = file.lastModified() * 31 + file.length()
+            if (key == cachedWallpaperKey) return cachedWallpaper
+            val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            android.graphics.BitmapFactory.decodeFile(file.absolutePath, bounds)
+            if (bounds.outWidth <= 0) return null
+            var sample = 1
+            while (bounds.outWidth / sample > 180) sample *= 2
+            val opts = android.graphics.BitmapFactory.Options().apply { inSampleSize = sample }
+            val decoded = android.graphics.BitmapFactory.decodeFile(file.absolutePath, opts)
+            cachedWallpaper = decoded
+            cachedWallpaperKey = key
+            return decoded
+        }
+
+        /** One-block system info for the "sysinfo" widget face. */
+        fun sysinfoText(context: Context): String {
+            val batteryPct = try {
+                val sticky = androidx.core.content.ContextCompat.registerReceiver(
+                    context, null,
+                    android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED),
+                    androidx.core.content.ContextCompat.RECEIVER_EXPORTED
+                )
+                val level = sticky?.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, -1) ?: -1
+                val scale = sticky?.getIntExtra(android.os.BatteryManager.EXTRA_SCALE, 100) ?: 100
+                if (level >= 0 && scale > 0) "${level * 100 / scale}%" else "?%"
+            } catch (_: Exception) {
+                "?%"
+            }
+            val freeGb = try {
+                val stat = android.os.StatFs(context.filesDir.path)
+                String.format(Locale.US, "%.1f GB free", stat.availableBytes / 1_000_000_000.0)
+            } catch (_: Exception) {
+                "? GB free"
+            }
+            val upMin = android.os.SystemClock.elapsedRealtime() / 60_000
+            val arch = if (dev.moth.arch.ArchBootstrap.isReady(context)) "installed" else "not installed"
+            return listOf(
+                "${Build.MANUFACTURER} ${Build.MODEL}",
+                "Android ${Build.VERSION.RELEASE} · API ${Build.VERSION.SDK_INT}",
+                "battery $batteryPct · up ${upMin / 60}h ${upMin % 60}m",
+                "storage $freeGb",
+                "Arch (PRoot): $arch"
+            ).joinToString("\n")
+        }
+
+        private fun backgroundBitmapFull(context: Context, cfg: WidgetConfig): Bitmap {
             val w = 720
             val h = 520
             val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
@@ -235,7 +309,13 @@ class MothWidgetProvider : AppWidgetProvider() {
             fun withAlpha(color: Int, alpha: Int): Int =
                 (alpha.coerceIn(0, 255) shl 24) or (color and 0xFFFFFF)
 
-            val alpha = if (cfg.frostEnabled) (cfg.frostOpacity * 255).toInt() else 255
+            // User wallpaper (downscaled = blurred when scaled up) under the tint.
+            val wallpaper = if (cfg.wallpaperEnabled) wallpaperBitmap(context) else null
+            val alpha = when {
+                wallpaper != null && !cfg.frostEnabled -> 128 // fixed tint over the photo
+                cfg.frostEnabled -> (cfg.frostOpacity * 255).toInt()
+                else -> 255
+            }
             val end = cfg.bgGradientEnd
 
             // Clip everything to the rounded rect first.
@@ -243,6 +323,18 @@ class MothWidgetProvider : AppWidgetProvider() {
                 addRoundRect(RectF(0f, 0f, w.toFloat(), h.toFloat()), radius, radius, android.graphics.Path.Direction.CW)
             }
             canvas.clipPath(clip)
+
+            if (wallpaper != null) {
+                val scale = maxOf(w.toFloat() / wallpaper.width, h.toFloat() / wallpaper.height)
+                val matrix = android.graphics.Matrix().apply {
+                    postScale(scale, scale)
+                    postTranslate(
+                        (w - wallpaper.width * scale) / 2f,
+                        (h - wallpaper.height * scale) / 2f
+                    )
+                }
+                canvas.drawBitmap(wallpaper, matrix, Paint(Paint.FILTER_BITMAP_FLAG))
+            }
 
             val paint = Paint(Paint.ANTI_ALIAS_FLAG)
             paint.shader = if (end != null) {
