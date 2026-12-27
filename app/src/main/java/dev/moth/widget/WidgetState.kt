@@ -23,6 +23,24 @@ object WidgetState {
     fun status(context: Context): String =
         prefs(context).getString(KEY_STATUS, null) ?: "Arch Linux"
 
+    // -- widget content-command output (store widgets) ----------------------
+
+    private const val KEY_CONTENT_LINES = "content_lines"
+    private const val KEY_CONTENT_UPDATED = "content_updated_at"
+
+    fun contentLines(context: Context): String? =
+        prefs(context).getString(KEY_CONTENT_LINES, null)
+
+    fun contentUpdatedAt(context: Context): Long =
+        prefs(context).getLong(KEY_CONTENT_UPDATED, 0L)
+
+    fun saveContent(context: Context, lines: String) {
+        prefs(context).edit()
+            .putString(KEY_CONTENT_LINES, lines)
+            .putLong(KEY_CONTENT_UPDATED, System.currentTimeMillis())
+            .apply()
+    }
+
     fun save(context: Context, lines: String, status: String? = null) {
         val edit = prefs(context).edit()
             .putString(KEY_LINES, lines)

@@ -38,7 +38,17 @@ object StoreManager {
         val tags: List<String>,
         val themePreset: String?,
         val config: JSONObject,
-        val sourceUrl: String
+        val sourceUrl: String,
+        // v2 store fields (Omalauncher-style listings)
+        val category: String = "other",
+        val size: String = "4x3",
+        val rating: Double = 0.0,
+        val version: String = "1.0.0",
+        val license: String = "MIT",
+        val previewUrl: String = "",
+        val packages: List<String> = emptyList(),
+        val commands: List<String> = emptyList(),
+        val permissions: List<String> = emptyList()
     )
 
     fun sourceUrl(context: Context): String =
@@ -103,6 +113,10 @@ object StoreManager {
             if (tagsJson != null) for (t in 0 until tagsJson.length()) {
                 tagsJson.optString(t).takeIf { it.isNotBlank() }?.let { tags.add(it) }
             }
+            fun stringList(key: String): List<String> {
+                val arr = item.optJSONArray(key) ?: return emptyList()
+                return (0 until arr.length()).mapNotNull { arr.optString(it).takeIf { s -> s.isNotBlank() } }
+            }
             out.add(
                 StoreWidget(
                     id = id,
@@ -113,7 +127,16 @@ object StoreManager {
                     tags = tags,
                     themePreset = item.optString("themePreset").ifBlank { null },
                     config = item.optJSONObject("config") ?: JSONObject(),
-                    sourceUrl = item.optString("sourceUrl")
+                    sourceUrl = item.optString("sourceUrl"),
+                    category = item.optString("category").ifBlank { tags.firstOrNull() ?: "other" },
+                    size = item.optString("size", "4x3"),
+                    rating = item.optDouble("rating", 0.0),
+                    version = item.optString("version", "1.0.0"),
+                    license = item.optString("license", "MIT"),
+                    previewUrl = item.optString("previewUrl"),
+                    packages = stringList("packages"),
+                    commands = stringList("commands"),
+                    permissions = stringList("permissions")
                 )
             )
         }
@@ -150,7 +173,7 @@ object StoreManager {
     private val ALLOWED_KEYS = listOf(
         "title", "openLabel", "statusPrefix", "terminalTextSizeSp", "terminalLines",
         "fg", "accent", "dim", "bg", "bgGradientEnd",
-        "frostEnabled", "frostOpacity", "grain", "face", "wallpaperEnabled",
+        "frostEnabled", "frostOpacity", "grain", "face", "contentCommand", "wallpaperEnabled",
         "cornerRadiusDp", "borderWidthDp", "widgetPaddingDp",
         "showClock", "showQuickButtons", "quickButtons"
     )
@@ -190,7 +213,30 @@ object StoreManager {
         file.parentFile?.mkdirs()
         file.writeText(current.toString(2) + "\n")
         MothWidgetProvider.updateAll(context)
+        markInstalled(context, widget.id)
+        // Real widgets do things: run their content command now.
+        val cmd = current.optString("contentCommand").trim()
+        if (cmd.isNotBlank()) {
+            dev.moth.arch.ProotShell.runWidgetContent(context, cmd) {
+                MothWidgetProvider.updateAll(context)
+            }
+        }
     }
+
+    // -- installed tracking ----------------------------------------------------
+
+    fun installedIds(context: Context): Set<String> =
+        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getStringSet("installed_ids", emptySet()).orEmpty()
+
+    fun markInstalled(context: Context, id: String) {
+        val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val set = prefs.getStringSet("installed_ids", emptySet()).orEmpty().toMutableSet()
+        set.add(id)
+        prefs.edit().putStringSet("installed_ids", set).apply()
+    }
+
+    fun isInstalled(context: Context, id: String): Boolean = installedIds(context).contains(id)
 
     private fun sanitizeButtons(array: JSONArray): JSONArray {
         val out = JSONArray()

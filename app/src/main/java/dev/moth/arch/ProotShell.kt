@@ -87,6 +87,53 @@ object ProotShell {
     }
 
     /**
+     * Runs a store widget's content command in Arch and stores its output
+     * tail as the widget body (WidgetState.contentLines). Blocking work is
+     * done on a thread; [onDone] runs when finished (any thread).
+     */
+    fun runWidgetContent(context: Context, command: String, onDone: () -> Unit = {}) {
+        Thread {
+            try {
+                val proot = ArchBootstrap.prootFile(context)
+                if (proot == null || !ArchBootstrap.isReady(context)) {
+                    WidgetState.saveContent(
+                        context,
+                        if (proot == null) "PRoot binary missing:\nrun tools/get-proot.sh\nthen rebuild Moth."
+                        else "Arch not installed yet.\nOpen Moth and tap\n\"Download & install\"."
+                    )
+                } else {
+                    val argv = prootArgs(context, proot) + listOf("/bin/bash", "-lc", command)
+                    val (code, text) = captureProcess(context, argv, 120)
+                    val tail = text.lines().dropLastWhile { it.isBlank() }.takeLast(14)
+                    WidgetState.saveContent(
+                        context,
+                        if (tail.isEmpty()) "(no output — exit $code)" else tail.joinToString("\n")
+                    )
+                }
+            } catch (e: Exception) {
+                WidgetState.saveContent(context, "content command failed:\n${e.message}")
+            } finally {
+                onDone()
+            }
+        }.apply { name = "moth-widget-content" }.start()
+    }
+
+    /**
+     * Runs the configured content command if it exists and hasn't run within
+     * [minIntervalMs]. Called from terminal surfaces + widget updates.
+     */
+    fun runWidgetContentIfStale(context: Context, minIntervalMs: Long) {
+        val cfg = dev.moth.widget.WidgetConfig.load(context)
+        val command = cfg.contentCommand.trim()
+        if (command.isBlank()) return
+        val last = WidgetState.contentUpdatedAt(context)
+        if (System.currentTimeMillis() - last < minIntervalMs) return
+        runWidgetContent(context, command) {
+            dev.moth.widget.MothWidgetProvider.updateAll(context)
+        }
+    }
+
+    /**
      * Runs PRoot itself (not under a PTY) to find out why an interactive Arch
      * session might have died instantly. Blocking — call from a thread.
      * Returns a short human-readable diagnostic for the terminal/widget.

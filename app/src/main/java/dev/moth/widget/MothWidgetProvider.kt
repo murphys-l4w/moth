@@ -41,6 +41,8 @@ class MothWidgetProvider : AppWidgetProvider() {
 
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
         ids.forEach { updateOne(context, manager, it) }
+        // Store widgets with a content command refresh their body here too.
+        ProotShell.runWidgetContentIfStale(context, 300_000)
     }
 
     override fun onReceive(context: Context, intent: Intent) {
@@ -55,7 +57,18 @@ class MothWidgetProvider : AppWidgetProvider() {
                     pending.finish()
                 }
             }
-            ACTION_REFRESH -> updateAll(context)
+            ACTION_REFRESH -> {
+                val command = WidgetConfig.load(context).contentCommand.trim()
+                if (command.isNotBlank()) {
+                    val pending = goAsync()
+                    ProotShell.runWidgetContent(context, command) {
+                        updateAll(context)
+                        pending.finish()
+                    }
+                } else {
+                    updateAll(context)
+                }
+            }
         }
     }
 
@@ -138,6 +151,20 @@ class MothWidgetProvider : AppWidgetProvider() {
                     titleText = "${Build.MANUFACTURER} ${Build.MODEL}"
                     statusText = "sysinfo"
                     terminalText = sysinfoText(context)
+                }
+                else -> {
+                    // Terminal face with a store content command: body is the
+                    // command's last output, status shows when it ran.
+                    val stored = WidgetState.contentLines(context)
+                    if (cfg.contentCommand.isNotBlank() && !stored.isNullOrBlank()) {
+                        terminalText = stored
+                        val updated = WidgetState.contentUpdatedAt(context)
+                        statusText = if (updated > 0) {
+                            "updated " + SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(updated))
+                        } else {
+                            WidgetState.status(context)
+                        }
+                    }
                 }
             }
 

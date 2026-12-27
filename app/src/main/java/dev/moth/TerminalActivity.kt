@@ -91,6 +91,7 @@ class TerminalActivity : Activity() {
         MothSession.stateListener = { refreshUi() }
         MothSession.attachView(terminalView)
         refreshUi()
+        dev.moth.arch.ProotShell.runWidgetContentIfStale(this, 60_000)
 
         findViewById<Button>(R.id.settingsButton).setOnClickListener {
             startActivity(android.content.Intent(this, SettingsActivity::class.java))

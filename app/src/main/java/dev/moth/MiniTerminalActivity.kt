@@ -69,6 +69,7 @@ class MiniTerminalActivity : Activity() {
         MothSession.stateListener = { refreshUi() }
         MothSession.attachView(terminalView)
         refreshUi()
+        dev.moth.arch.ProotShell.runWidgetContentIfStale(this, 60_000)
 
         findViewById<View>(R.id.miniExtraKeysRow).visibility =
             if (MothSettings.showExtraKeys) View.VISIBLE else View.GONE

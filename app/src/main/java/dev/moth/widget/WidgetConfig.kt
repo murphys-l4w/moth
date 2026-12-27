@@ -44,6 +44,12 @@ data class WidgetConfig(
     val grain: Int = 18,
     /** Widget face: "terminal" | "clock" | "sysinfo". */
     val face: String = "terminal",
+    /**
+     * Headless Arch command whose output becomes the widget body
+     * (store packs use this to be real widgets, not just looks).
+     * Blank = show the live terminal tail instead.
+     */
+    val contentCommand: String = "",
     /** Use the user-picked wallpaper image (filesDir/wallpaper.img) frosted behind the widget. */
     val wallpaperEnabled: Boolean = false,
     val cornerRadiusDp: Float = 20f,
@@ -75,6 +81,7 @@ data class WidgetConfig(
           "frostOpacity": 0.78,
           "grain": 18,
           "face": "terminal",
+          "contentCommand": "",
           "wallpaperEnabled": false,
           "cornerRadiusDp": 20,
           "borderWidthDp": 0,
@@ -123,6 +130,7 @@ data class WidgetConfig(
                     grain = json.optInt("grain", defaults.grain).coerceIn(0, 60),
                     face = json.optString("face", defaults.face)
                         .takeIf { it in setOf("terminal", "clock", "sysinfo") } ?: "terminal",
+                    contentCommand = json.optString("contentCommand", defaults.contentCommand).take(400),
                     wallpaperEnabled = json.optBoolean("wallpaperEnabled", defaults.wallpaperEnabled),
                     cornerRadiusDp = json.optDouble("cornerRadiusDp", defaults.cornerRadiusDp.toDouble()).toFloat()
                         .coerceIn(0f, 48f),
@@ -174,6 +182,7 @@ data class WidgetConfig(
                 .put("frostOpacity", cfg.frostOpacity.toDouble())
                 .put("grain", cfg.grain)
                 .put("face", cfg.face)
+                .put("contentCommand", cfg.contentCommand)
                 .put("wallpaperEnabled", cfg.wallpaperEnabled)
                 .put("cornerRadiusDp", cfg.cornerRadiusDp.toDouble())
                 .put("borderWidthDp", cfg.borderWidthDp.toDouble())
