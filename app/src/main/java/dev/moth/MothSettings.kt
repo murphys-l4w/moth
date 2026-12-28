@@ -112,13 +112,45 @@ object MothSettings {
         )
     )
 
+    /**
+     * Guarantees >= 4.5:1 contrast for secondary/dim text against [bg] by
+     * blending [color] toward fg until the ratio is met (WCAG AA normal text).
+     * Applied wherever dim text renders (settings subtitles, status lines).
+     */
+    fun ensureContrast(color: Int, bg: Int, fg: Int, minRatio: Double = 4.5): Int {
+        fun luminance(c: Int): Double {
+            fun chan(v: Int): Double {
+                val s = v / 255.0
+                return if (s <= 0.03928) s / 12.92 else Math.pow((s + 0.055) / 1.055, 2.4)
+            }
+            return 0.2126 * chan((c shr 16) and 0xFF) +
+                0.7152 * chan((c shr 8) and 0xFF) +
+                0.0722 * chan(c and 0xFF)
+        }
+        fun ratio(a: Int, b: Int): Double {
+            val l1 = luminance(a); val l2 = luminance(b)
+            val (hi, lo) = maxOf(l1, l2) to minOf(l1, l2)
+            return (hi + 0.05) / (lo + 0.05)
+        }
+        if (ratio(color, bg) >= minRatio) return color
+        var blended = color
+        repeat(24) {
+            val r = (((blended shr 16) and 0xFF) + ((fg shr 16) and 0xFF)) / 2
+            val g = (((blended shr 8) and 0xFF) + ((fg shr 8) and 0xFF)) / 2
+            val b = ((blended and 0xFF) + (fg and 0xFF)) / 2
+            blended = (0xFF shl 24) or (r shl 16) or (g shl 8) or b
+            if (ratio(blended, bg) >= minRatio) return blended
+        }
+        return blended
+    }
+
     private fun prefs(context: Context) =
         context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     fun theme(context: Context): Theme {
         val p = prefs(context)
         val name = p.getString("themeName", "Vantablack") ?: "Vantablack"
-        return PRESETS.firstOrNull { it.name == name } ?: Theme(
+        val raw = PRESETS.firstOrNull { it.name == name } ?: Theme(
             name,
             bg = p.getInt("themeBg", 0xFF000000.toInt()),
             surface = p.getInt("themeSurface", 0xFF141414.toInt()),
@@ -126,6 +158,13 @@ object MothSettings {
             dim = p.getInt("themeDim", 0xFFA3A3A3.toInt()),
             accent = p.getInt("themeAccent", 0xFFFFFFFF.toInt()),
             gradientEnd = p.getInt("themeGradientEnd", 0xFF1C1C1C.toInt())
+        )
+        // Dim text must stay readable (>=4.5:1) on both bg and surface.
+        return raw.copy(
+            dim = ensureContrast(
+                ensureContrast(raw.dim, raw.bg, raw.fg),
+                raw.surface, raw.fg
+            )
         )
     }
 

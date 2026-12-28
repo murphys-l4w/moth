@@ -77,6 +77,10 @@ class FilesActivity : Activity() {
         root.addView(listView)
         adapter = FilesAdapter()
         listView.adapter = adapter
+        listView.emptyView = SettingsUi.emptyState(
+            this, theme, "📂", "this folder is empty",
+            "Files you add here (or in the terminal) show up in this list."
+        )
         listView.setOnItemClickListener { _, _, position, _ -> onEntryTap(entries[position]) }
 
         // "Add phone folder" footer button (roots list also shows picked folders).

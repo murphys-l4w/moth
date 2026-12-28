@@ -172,6 +172,9 @@ class TerminalActivity : Activity() {
     private fun refreshUi() {
         if (isDestroyed) return
         statusText.text = MothSession.lastStatus
+        statusText.setTextColor(MothSettings.ensureContrast(
+            MothSettings.theme(this).dim, MothSettings.theme(this).bg, MothSettings.theme(this).fg
+        ))
         ctrlButton.text = if (MothSession.ctrlSticky) "CTRL●" else "CTRL"
         val sig = MothSession.knownSlots().joinToString(",") + "|" + MothSession.activeSlot
         if (sig != lastTabsSig) rebuildTabs()

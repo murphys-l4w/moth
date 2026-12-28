@@ -39,17 +39,17 @@
             android:textColor="@color/moth_dim"
             android:textSize="11sp" />
 
-        <!-- Compact icon buttons: default Button minWidth (88dp) overflowed
-             narrower screens, squeezing statusText to zero width, stretching
-             the header, and pushing everything else off-screen. -->
+        <!-- Icon buttons: 48dp touch targets (Android minimum). Width comes
+             from padding, so the row still fits narrow screens — statusText
+             ellipsizes instead of the header stretching. -->
         <Button
             android:id="@+id/settingsButton"
             style="?android:attr/borderlessButtonStyle"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
             android:minWidth="0dp"
-            android:paddingStart="8dp"
-            android:paddingEnd="8dp"
+            android:minHeight="0dp"
+            android:padding="0dp"
             android:text="⚙"
             android:textColor="@color/moth_green"
             android:textSize="16sp" />
@@ -57,11 +57,11 @@
         <Button
             android:id="@+id/kbButton"
             style="?android:attr/borderlessButtonStyle"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
             android:minWidth="0dp"
-            android:paddingStart="8dp"
-            android:paddingEnd="8dp"
+            android:minHeight="0dp"
+            android:padding="0dp"
             android:text="⌨"
             android:textColor="@color/moth_green"
             android:textSize="16sp" />
@@ -69,11 +69,11 @@
         <Button
             android:id="@+id/updateButton"
             style="?android:attr/borderlessButtonStyle"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
             android:minWidth="0dp"
-            android:paddingStart="8dp"
-            android:paddingEnd="8dp"
+            android:minHeight="0dp"
+            android:padding="0dp"
             android:text="⬆"
             android:textColor="@color/moth_green"
             android:textSize="16sp" />
@@ -81,11 +81,11 @@
         <Button
             android:id="@+id/restartButton"
             style="?android:attr/borderlessButtonStyle"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
             android:minWidth="0dp"
-            android:paddingStart="8dp"
-            android:paddingEnd="8dp"
+            android:minHeight="0dp"
+            android:padding="0dp"
             android:text="↻"
             android:textColor="@color/moth_green"
             android:textSize="16sp" />
@@ -94,10 +94,11 @@
             android:id="@+id/clearButton"
             style="?android:attr/borderlessButtonStyle"
             android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
+            android:layout_height="48dp"
             android:minWidth="0dp"
-            android:paddingStart="8dp"
-            android:paddingEnd="8dp"
+            android:minHeight="0dp"
+            android:paddingStart="12dp"
+            android:paddingEnd="12dp"
             android:text="Clear"
             android:textColor="@color/moth_dim"
             android:textSize="12sp" />

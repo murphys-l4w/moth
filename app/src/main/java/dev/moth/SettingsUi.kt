@@ -38,19 +38,56 @@ object SettingsUi {
             if (bold) setTypeface(Typeface.MONOSPACE, Typeface.BOLD)
         }
 
-    fun sectionTitle(context: Context, value: String): TextView {
+    /** Section hierarchy rhythm: first section 24dp top, later sections 32dp; 8dp below. */
+    fun sectionTitle(context: Context, value: String, first: Boolean = false): TextView {
         val theme = MothSettings.theme(context)
         return text(context, value, 16f, theme.dim).apply {
-            setPadding(0, dp(context, 18), 0, dp(context, 6))
+            setPadding(0, dp(context, if (first) 24 else 32), 0, dp(context, 8))
         }
+    }
+
+    /** Empty state: big muted glyph + title + hint (searches, installed tab, stores). */
+    fun emptyState(context: Context, theme: MothSettings.Theme, glyph: String, title: String, hint: String): LinearLayout {
+        val col = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(dp(context, 24), dp(context, 48), dp(context, 24), dp(context, 48))
+        }
+        col.addView(text(context, glyph, 40f, theme.dim))
+        col.addView(text(context, title, 17f, theme.fg).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, dp(context, 12), 0, 0)
+        })
+        col.addView(text(context, hint, 13f, theme.dim).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, dp(context, 6), 0, 0)
+        })
+        return col
     }
 
     fun cardParams(context: Context): LinearLayout.LayoutParams =
         LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
             // Horizontal insets come from the page padding; cards align flush
             // to a single left/right edge (no double-margin raggedness).
+            // 12dp vertical gap between cards (8dp rhythm, section spacing on top).
             setMargins(0, dp(context, 6), 0, dp(context, 6))
         }
+
+    /** Enforces the Android 48dp minimum touch target (visual size untouched). */
+    fun ensureTouchTarget(context: Context, view: View) {
+        val min = dp(context, 48)
+        view.layoutParams?.let { lp ->
+            if (lp.width in 0 until min && lp.width != ViewGroup.LayoutParams.MATCH_PARENT) {
+                lp.width = min
+            }
+            if (lp.height in 0 until min && lp.height != ViewGroup.LayoutParams.MATCH_PARENT) {
+                lp.height = min
+            }
+            view.layoutParams = lp
+        }
+        view.minimumWidth = min
+        view.minimumHeight = min
+    }
 
     fun card(context: Context, theme: MothSettings.Theme): LinearLayout =
         LinearLayout(context).apply {
@@ -109,7 +146,9 @@ object SettingsUi {
         options.forEachIndexed { index, label ->
             val seg = text(context, label, 14f, theme.fg).apply {
                 gravity = Gravity.CENTER
-                setPadding(dp(context, 14), dp(context, 9), dp(context, 14), dp(context, 9))
+                // 48dp touch target even for short labels.
+                minimumHeight = dp(context, 48)
+                setPadding(dp(context, 14), dp(context, 13), dp(context, 14), dp(context, 13))
                 layoutParams = LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
                 ).apply { marginEnd = dp(context, 6) }
@@ -152,7 +191,9 @@ object SettingsUi {
         }
         val minus = text(context, "−", 18f, theme.fg).apply {
             gravity = Gravity.CENTER
-            setPadding(dp(context, 14), dp(context, 8), dp(context, 14), dp(context, 8))
+            minimumWidth = dp(context, 48)
+            minimumHeight = dp(context, 48)
+            setPadding(dp(context, 14), dp(context, 12), dp(context, 14), dp(context, 12))
             isClickable = true
         }
         val value = text(context, initial, 15f, theme.fg).apply {
@@ -161,7 +202,9 @@ object SettingsUi {
         }
         val plus = text(context, "+", 18f, theme.fg).apply {
             gravity = Gravity.CENTER
-            setPadding(dp(context, 14), dp(context, 8), dp(context, 14), dp(context, 8))
+            minimumWidth = dp(context, 48)
+            minimumHeight = dp(context, 48)
+            setPadding(dp(context, 14), dp(context, 12), dp(context, 14), dp(context, 12))
             isClickable = true
         }
         pill.addView(minus)

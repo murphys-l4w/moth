@@ -65,7 +65,7 @@ class StyleActivity : Activity() {
         root.addView(header)
 
         // ---- Theme presets -------------------------------------------------
-        root.addView(SettingsUi.sectionTitle(this, "theme"))
+        root.addView(SettingsUi.sectionTitle(this, "theme", first = true))
         presetRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         root.addView(HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false

@@ -171,6 +171,11 @@ class StoreActivity : Activity() {
         listPage.addView(listView)
         adapter = StoreAdapter()
         listView.adapter = adapter
+        listView.emptyView = SettingsUi.emptyState(
+            this, theme, "🦋", "nothing here yet",
+            if (selectedCategory == "installed") "Widgets you apply from the store show up here."
+            else "Try another search, or tap ↻ to reload the catalog."
+        ).apply { tag = "storeEmpty" }
         listView.setOnItemClickListener { _, _, position, _ ->
             openDetail(filtered[position])
         }
@@ -254,6 +259,13 @@ class StoreActivity : Activity() {
                     selectedCategory = name
                     rebuildChips()
                     applyFilter()
+                    // Refresh the empty-state copy for the new category.
+                    (listView.emptyView as? LinearLayout)?.let { empty ->
+                        (empty.getChildAt(1) as? TextView)?.text = "nothing here yet"
+                        (empty.getChildAt(2) as? TextView)?.text =
+                            if (name == "installed") "Widgets you apply from the store show up here."
+                            else "Try another search, or tap ↻ to reload the catalog."
+                    }
                 }
             }
             chipsRow.addView(chip)
