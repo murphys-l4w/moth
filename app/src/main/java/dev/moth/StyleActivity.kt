@@ -37,7 +37,7 @@ class StyleActivity : Activity() {
     private lateinit var previewButtons: TextView
     private lateinit var previewOverlay: LinearLayout
     private lateinit var previewClock: TextView
-    private lateinit var previewQuickRow: LinearLayout
+    private lateinit var previewQuickRow: android.widget.HorizontalScrollView
     private lateinit var previewQuickViews: List<TextView>
     private lateinit var previewRefresh: TextView
     private lateinit var presetRow: LinearLayout

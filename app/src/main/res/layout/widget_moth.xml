@@ -83,82 +83,95 @@
             android:textColor="@color/moth_text"
             android:textSize="11sp" />
 
-        <!-- Quick actions (headless commands run inside Arch via PRoot; labels/commands configurable) -->
-        <LinearLayout
+        <!-- Quick actions (headless commands run inside Arch via PRoot; labels/commands configurable).
+             Scrollable row: narrow widgets scroll instead of truncating labels. -->
+        <HorizontalScrollView
             android:id="@+id/widgetQuickRow"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
-            android:orientation="horizontal">
+            android:scrollbars="none">
 
-            <Button
-                android:id="@+id/widgetOpen"
-                style="?android:attr/borderlessButtonStyle"
-                android:layout_width="0dp"
+            <LinearLayout
+                android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:ellipsize="end"
-                android:fontFamily="monospace"
-                android:gravity="center"
-                android:maxLines="1"
-                android:text="⌨ Open"
-                android:textColor="@color/moth_green"
-                android:textSize="12sp" />
+                android:orientation="horizontal">
 
-            <Button
-                android:id="@+id/widgetFastfetch"
-                style="?android:attr/borderlessButtonStyle"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:ellipsize="end"
-                android:fontFamily="monospace"
-                android:gravity="center"
-                android:maxLines="1"
-                android:text="⚡ fastfetch"
-                android:textColor="@color/moth_text"
-                android:textSize="12sp" />
+                <Button
+                    android:id="@+id/widgetOpen"
+                    style="?android:attr/borderlessButtonStyle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:minWidth="0dp"
+                    android:fontFamily="monospace"
+                    android:gravity="center"
+                    android:maxLines="1"
+                    android:paddingStart="10dp"
+                    android:paddingEnd="10dp"
+                    android:text="⌨ Open"
+                    android:textColor="@color/moth_green"
+                    android:textSize="12sp" />
 
-            <Button
-                android:id="@+id/widgetPacman"
-                style="?android:attr/borderlessButtonStyle"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:ellipsize="end"
-                android:fontFamily="monospace"
-                android:gravity="center"
-                android:maxLines="1"
-                android:text="pacman -Q"
-                android:textColor="@color/moth_text"
-                android:textSize="12sp" />
+                <Button
+                    android:id="@+id/widgetFastfetch"
+                    style="?android:attr/borderlessButtonStyle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:minWidth="0dp"
+                    android:fontFamily="monospace"
+                    android:gravity="center"
+                    android:maxLines="1"
+                    android:paddingStart="10dp"
+                    android:paddingEnd="10dp"
+                    android:text="⚡ fastfetch"
+                    android:textColor="@color/moth_text"
+                    android:textSize="12sp" />
 
-            <Button
-                android:id="@+id/widgetQuick3"
-                style="?android:attr/borderlessButtonStyle"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:ellipsize="end"
-                android:fontFamily="monospace"
-                android:gravity="center"
-                android:maxLines="1"
-                android:text="⚡ cmd"
-                android:textColor="@color/moth_text"
-                android:textSize="12sp"
-                android:visibility="gone" />
+                <Button
+                    android:id="@+id/widgetPacman"
+                    style="?android:attr/borderlessButtonStyle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:minWidth="0dp"
+                    android:fontFamily="monospace"
+                    android:gravity="center"
+                    android:maxLines="1"
+                    android:paddingStart="10dp"
+                    android:paddingEnd="10dp"
+                    android:text="pacman -Q"
+                    android:textColor="@color/moth_text"
+                    android:textSize="12sp" />
 
-            <Button
-                android:id="@+id/widgetRefresh"
-                style="?android:attr/borderlessButtonStyle"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:fontFamily="monospace"
-                android:gravity="end"
-                android:text="↻"
-                android:textColor="@color/moth_dim"
-                android:textSize="14sp" />
-        </LinearLayout>
+                <Button
+                    android:id="@+id/widgetQuick3"
+                    style="?android:attr/borderlessButtonStyle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:minWidth="0dp"
+                    android:fontFamily="monospace"
+                    android:gravity="center"
+                    android:maxLines="1"
+                    android:paddingStart="10dp"
+                    android:paddingEnd="10dp"
+                    android:text="⚡ cmd"
+                    android:textColor="@color/moth_text"
+                    android:textSize="12sp"
+                    android:visibility="gone" />
+
+                <Button
+                    android:id="@+id/widgetRefresh"
+                    style="?android:attr/borderlessButtonStyle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:minWidth="0dp"
+                    android:fontFamily="monospace"
+                    android:gravity="center"
+                    android:paddingStart="10dp"
+                    android:paddingEnd="10dp"
+                    android:text="↻"
+                    android:textColor="@color/moth_dim"
+                    android:textSize="14sp" />
+            </LinearLayout>
+        </HorizontalScrollView>
     </LinearLayout>
 </FrameLayout>
