@@ -2,19 +2,27 @@ package dev.moth
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.appwidget.AppWidgetManager
+import android.content.ComponentName
+import android.content.ContentValues
 import android.content.Intent
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.MediaStore
 import android.provider.Settings
 import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
+import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.TextView
+import android.widget.Toast
 import dev.moth.arch.ArchBootstrap
 import dev.moth.update.UpdateManager
+import dev.moth.widget.MothWidgetProvider
 import dev.moth.widget.WidgetState
 import java.io.File
 
@@ -35,6 +43,8 @@ class SettingsActivity : Activity() {
     private var pendingUpdate: UpdateManager.Update? = null
     private var updateInFlight = false
     private var rootLayout: LinearLayout? = null
+    private var staleCard: LinearLayout? = null
+    private var staleDismissed = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -66,6 +76,45 @@ class SettingsActivity : Activity() {
             setOnClickListener { finish() }
         })
         root.addView(header)
+
+        // Stale-widget hint (hidden unless a placed widget stopped updating —
+        // classic One UI sleeping-apps freeze). Evaluated in onResume.
+        staleCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = SettingsUi.rounded(context, theme.surface, 18, strokeColor = 0xFF3D3D3D.toInt())
+            setPadding(SettingsUi.dp(context, 16), SettingsUi.dp(context, 14),
+                SettingsUi.dp(context, 16), SettingsUi.dp(context, 14))
+            layoutParams = SettingsUi.cardParams(context)
+            visibility = View.GONE
+        }
+        staleCard?.addView(SettingsUi.text(this, "widget looks frozen", 17f, theme.fg))
+        staleCard?.addView(SettingsUi.text(
+            this,
+            "Your widget hasn't updated for a while. One UI may have put Moth to sleep — allow Moth background activity in Battery settings.",
+            13f, theme.dim
+        ).apply { setPadding(0, SettingsUi.dp(this@SettingsActivity, 4), 0, 0) })
+        val staleButtons = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, SettingsUi.dp(this@SettingsActivity, 10), 0, 0)
+        }
+        staleButtons.addView(SettingsUi.text(this, "battery settings", 14f, theme.bg, bold = true).apply {
+            gravity = Gravity.CENTER
+            setPadding(SettingsUi.dp(this@SettingsActivity, 14), SettingsUi.dp(this@SettingsActivity, 8),
+                SettingsUi.dp(this@SettingsActivity, 14), SettingsUi.dp(this@SettingsActivity, 8))
+            background = SettingsUi.rounded(context, theme.fg, 16)
+            setOnClickListener { openAppDetails() }
+        })
+        staleButtons.addView(SettingsUi.text(this, "later", 14f, theme.dim).apply {
+            gravity = Gravity.CENTER
+            setPadding(SettingsUi.dp(this@SettingsActivity, 14), SettingsUi.dp(this@SettingsActivity, 8),
+                SettingsUi.dp(this@SettingsActivity, 14), SettingsUi.dp(this@SettingsActivity, 8))
+            setOnClickListener {
+                staleDismissed = true
+                staleCard?.visibility = View.GONE
+            }
+        })
+        staleCard?.addView(staleButtons)
+        root.addView(staleCard)
 
         // System updates
         val (updatesRow, updatesSub) = SettingsUi.rowCard(this, theme, "system updates", "checking…")
@@ -176,6 +225,33 @@ class SettingsActivity : Activity() {
         // style subtitle reflects the active preset
         findStyleSubtitle()?.text = theme.name
         rootLayout?.setBackgroundColor(theme.bg)
+        evaluateStaleWidget()
+    }
+
+    /**
+     * Shows the "widget looks frozen" hint when placed widgets haven't
+     * re-rendered in over an hour (One UI sleeping-apps freeze signature:
+     * system widget updates stop arriving). Render stamps are written by
+     * the provider on every update attempt.
+     */
+    private fun evaluateStaleWidget() {
+        if (staleDismissed) return
+        try {
+            val manager = AppWidgetManager.getInstance(this)
+            val ids = manager.getAppWidgetIds(
+                ComponentName(this, MothWidgetProvider::class.java)
+            )
+            if (ids.isEmpty()) {
+                staleCard?.visibility = View.GONE
+                return
+            }
+            val newest = ids.maxOfOrNull { widgetId ->
+                WidgetState.lastRenderedAt(this, MothWidgetProvider.slotFor(this, widgetId))
+            } ?: 0L
+            if (newest == 0L) return // never rendered yet (just placed / just updated)
+            val ageMin = (System.currentTimeMillis() - newest) / 60_000
+            staleCard?.visibility = if (ageMin > 60) View.VISIBLE else View.GONE
+        } catch (_: Exception) { }
     }
 
     private fun findStyleSubtitle(): TextView? {
@@ -296,22 +372,161 @@ class SettingsActivity : Activity() {
     private fun showLinuxDialog() {
         val ready = ArchBootstrap.isReady(this)
         val items = if (ready) {
-            arrayOf("Open terminal", "Reinstall Arch (delete + download again)", "Remove Arch")
+            arrayOf(
+                "Open terminal",
+                "Backup Arch to Downloads",
+                "Restore Arch from backup…",
+                "Reinstall Arch (delete + download again)",
+                "Remove Arch"
+            )
         } else {
-            arrayOf("Open terminal", "Install Arch (opens installer)")
+            arrayOf(
+                "Open terminal",
+                "Install Arch (opens installer)",
+                "Restore Arch from backup…"
+            )
         }
         AlertDialog.Builder(this)
             .setTitle("linux")
             .setItems(items) { _, which ->
                 when {
                     which == 0 -> openTerminal()
-                    ready && which == 1 -> confirmDeleteArch(reinstall = true)
-                    ready && which == 2 -> confirmDeleteArch(reinstall = false)
+                    ready && which == 1 -> backupArch()
+                    ready && which == 2 -> pickRestoreFile()
+                    ready && which == 3 -> confirmDeleteArch(reinstall = true)
+                    ready && which == 4 -> confirmDeleteArch(reinstall = false)
                     !ready && which == 1 -> openTerminal()
+                    !ready && which == 2 -> pickRestoreFile()
                 }
             }
             .setNegativeButton("cancel", null)
             .show()
+    }
+
+    private fun showProgressDialog(title: String): Pair<AlertDialog, TextView> {
+        val status = TextView(this).apply {
+            textSize = 14f
+            setTextColor(theme.fg)
+            typeface = android.graphics.Typeface.MONOSPACE
+        }
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(SettingsUi.dp(this@SettingsActivity, 20), SettingsUi.dp(this@SettingsActivity, 12),
+                SettingsUi.dp(this@SettingsActivity, 20), SettingsUi.dp(this@SettingsActivity, 16))
+            addView(status)
+            addView(ProgressBar(this@SettingsActivity).apply {
+                isIndeterminate = true
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = SettingsUi.dp(this@SettingsActivity, 12) }
+            })
+        }
+        val dialog = AlertDialog.Builder(this)
+            .setTitle(title)
+            .setView(container)
+            .setCancelable(false)
+            .create()
+        dialog.show()
+        return dialog to status
+    }
+
+    private fun backupArch() {
+        if (!ArchBootstrap.isReady(this)) {
+            Toast.makeText(this, "Arch isn't installed yet — nothing to back up", Toast.LENGTH_LONG).show()
+            return
+        }
+        val (dialog, status) = showProgressDialog("backup Arch")
+        status.text = "Preparing…"
+        Thread {
+            try {
+                val uri = createBackupDestination()
+                    ?: throw IllegalStateException("couldn't create the backup file (storage permission?)")
+                contentResolver.openOutputStream(uri)?.use { out ->
+                    ArchBootstrap.backupRootfs(applicationContext, out) { done ->
+                        runOnUiThread {
+                            if (!isDestroyed) status.text =
+                                "Backing up… ${done / 1048576} MB written"
+                        }
+                    }
+                } ?: throw IllegalStateException("couldn't open the backup file for writing")
+                runOnUiThread {
+                    if (isDestroyed) return@runOnUiThread
+                    dialog.dismiss()
+                    Toast.makeText(this, "Backup saved to Downloads: moth-arch-backup.tar.gz", Toast.LENGTH_LONG).show()
+                }
+            } catch (e: Exception) {
+                runOnUiThread {
+                    if (isDestroyed) return@runOnUiThread
+                    dialog.dismiss()
+                    Toast.makeText(this, "Backup failed: ${e.message}", Toast.LENGTH_LONG).show()
+                }
+            }
+        }.apply { name = "moth-arch-backup" }.start()
+    }
+
+    private fun createBackupDestination(): Uri? {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val values = ContentValues().apply {
+                put(MediaStore.Downloads.DISPLAY_NAME, "moth-arch-backup.tar.gz")
+                put(MediaStore.Downloads.MIME_TYPE, "application/gzip")
+                put(MediaStore.Downloads.RELATIVE_PATH, "Download")
+            }
+            contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+        } else {
+            val dir = getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS)
+                ?: filesDir
+            Uri.fromFile(File(dir, "moth-arch-backup.tar.gz"))
+        }
+    }
+
+    private fun pickRestoreFile() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "*/*"
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        @Suppress("DEPRECATION")
+        startActivityForResult(intent, REQ_RESTORE_BACKUP)
+    }
+
+    @Suppress("DEPRECATION")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != REQ_RESTORE_BACKUP || resultCode != RESULT_OK) return
+        val uri = data?.data ?: return
+        val (dialog, status) = showProgressDialog("restore Arch")
+        status.text = "Restoring… this replaces the current Arch (~10 min worst case)"
+        Thread {
+            try {
+                val input = contentResolver.openInputStream(uri)
+                    ?: throw IllegalStateException("couldn't open the selected file")
+                ArchBootstrap.restoreRootfs(applicationContext, input) { done ->
+                    runOnUiThread {
+                        if (!isDestroyed) status.text =
+                            if (done > 0) "Restoring… ${done / 1048576} MB" else "Restoring…"
+                    }
+                }
+                runOnUiThread {
+                    if (isDestroyed) return@runOnUiThread
+                    dialog.dismiss()
+                    linuxSubtitle?.text = linuxSubtitleText()
+                    agentsSubtitle?.text = agentsSubtitleText()
+                    MothSession.restart()
+                    Toast.makeText(this, "Arch restored — terminal restarted", Toast.LENGTH_LONG).show()
+                }
+            } catch (e: Exception) {
+                runOnUiThread {
+                    if (isDestroyed) return@runOnUiThread
+                    dialog.dismiss()
+                    MothSession.restart()
+                    Toast.makeText(this, "Restore failed: ${e.message}\nThe previous Arch was replaced — reinstall from Settings → linux if needed.", Toast.LENGTH_LONG).show()
+                }
+            }
+        }.apply { name = "moth-arch-restore" }.start()
+    }
+
+    companion object {
+        private const val REQ_RESTORE_BACKUP = 45
     }
 
     private fun confirmDeleteArch(reinstall: Boolean) {

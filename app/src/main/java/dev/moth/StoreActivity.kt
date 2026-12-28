@@ -83,7 +83,7 @@ class StoreActivity : Activity() {
         titleView = SettingsUi.text(this, "store", 26f, theme.dim).apply {
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 0.6f)
             setOnClickListener {
                 if (detailWidget != null) closeDetail()
                 else {
@@ -103,6 +103,7 @@ class StoreActivity : Activity() {
             applyFilter()
             adapter.notifyDataSetChanged()
         })
+        header.addView(headerChip("+ make") { showWizardDialog() })
         header.addView(SettingsUi.text(this, "↻", 22f, theme.dim).apply {
             setPadding(SettingsUi.dp(this@StoreActivity, 10), 0, SettingsUi.dp(this@StoreActivity, 6), 0)
             setOnClickListener { fetch() }
@@ -278,6 +279,127 @@ class StoreActivity : Activity() {
         val url = StoreManager.sourceUrl(this)
         return url.removePrefix("https://").removePrefix("http://")
             .take(52) + if (url.length > 52) "…" else ""
+    }
+
+    /**
+     * Make-a-widget wizard: name/face/content command (+ optional quick
+     * button, theme preset, description) -> a real pack, applied now and
+     * copyable as a catalog.json entry for publishing on GitHub.
+     */
+    private fun showWizardDialog() {
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(SettingsUi.dp(this@StoreActivity, 20), SettingsUi.dp(this@StoreActivity, 6),
+                SettingsUi.dp(this@StoreActivity, 20), 0)
+        }
+        fun field(hint: String, minLines: Int = 1, prefill: String = ""): EditText =
+            EditText(this).apply {
+                this.hint = hint
+                setText(prefill)
+                setSingleLine(minLines == 1)
+                setMinLines(minLines)
+                textSize = 15f
+                typeface = android.graphics.Typeface.MONOSPACE
+                setPadding(0, SettingsUi.dp(this@StoreActivity, 8), 0, SettingsUi.dp(this@StoreActivity, 8))
+            }
+        val savedAuthor = getSharedPreferences("moth_store", MODE_PRIVATE)
+            .getString("author", "me") ?: "me"
+        val nameEdit = field("widget name * (e.g. my fetch)")
+        val authorEdit = field("your GitHub name", prefill = savedAuthor)
+        val descEdit = field("description (optional)", minLines = 2)
+        val cmdEdit = field("content command — runs in Arch (optional, e.g. fastfetch)")
+        val quickLabelEdit = field("quick button label (optional)")
+        val quickCmdEdit = field("quick button command (optional)")
+
+        fun labeled(label: String, view: android.view.View): android.view.View {
+            val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            col.addView(SettingsUi.text(this, label, 13f, theme.dim))
+            col.addView(view)
+            return col
+        }
+
+        val faceSpinner = android.widget.Spinner(this).apply {
+            adapter = android.widget.ArrayAdapter(
+                this@StoreActivity,
+                android.R.layout.simple_spinner_dropdown_item,
+                listOf("terminal", "clock", "sysinfo")
+            )
+        }
+        val presetNames = listOf("none") + dev.moth.MothSettings.PRESETS.map { it.name }
+        val presetSpinner = android.widget.Spinner(this).apply {
+            adapter = android.widget.ArrayAdapter(
+                this@StoreActivity,
+                android.R.layout.simple_spinner_dropdown_item,
+                presetNames
+            )
+        }
+        container.addView(labeled("name", nameEdit))
+        container.addView(labeled("author", authorEdit))
+        container.addView(labeled("description", descEdit))
+        container.addView(labeled("face", faceSpinner))
+        container.addView(labeled("content command · runs in Arch, output becomes the widget body", cmdEdit))
+        container.addView(labeled("quick button", quickLabelEdit))
+        container.addView(labeled("quick button command", quickCmdEdit))
+        container.addView(labeled("theme preset", presetSpinner))
+
+        fun buildFromForm(): StoreManager.StoreWidget? {
+            val name = nameEdit.text.toString().trim()
+            if (name.isBlank()) {
+                Toast.makeText(this, "Give your widget a name first", Toast.LENGTH_LONG).show()
+                return null
+            }
+            val author = authorEdit.text.toString().trim().ifBlank { "me" }
+            getSharedPreferences("moth_store", MODE_PRIVATE).edit().putString("author", author).apply()
+            val preset = presetSpinner.selectedItem?.toString()
+            return StoreManager.buildCustomWidget(
+                name = name,
+                author = author,
+                description = descEdit.text.toString().trim(),
+                face = faceSpinner.selectedItem?.toString() ?: "terminal",
+                contentCommand = cmdEdit.text.toString().trim(),
+                quickLabel = quickLabelEdit.text.toString().trim(),
+                quickCommand = quickCmdEdit.text.toString().trim(),
+                themePreset = preset?.takeIf { it != "none" }
+            )
+        }
+
+        val scroll = ScrollView(this).apply { addView(container) }
+        AlertDialog.Builder(this)
+            .setTitle("make a widget")
+            .setView(scroll)
+            .setPositiveButton("create & apply") { _, _ ->
+                val widget = buildFromForm() ?: return@setPositiveButton
+                Thread {
+                    StoreManager.generateAndCachePreview(this@StoreActivity, widget)
+                    StoreManager.applyWidget(this@StoreActivity, widget)
+                    runOnUiThread {
+                        if (isDestroyed) return@runOnUiThread
+                        widgets = listOf(widget) + widgets
+                        applyFilter()
+                        adapter.notifyDataSetChanged()
+                        rebuildChips()
+                        Toast.makeText(
+                            this@StoreActivity,
+                            "Created & applied ${widget.name} — see it on your home screen",
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
+                }.start()
+            }
+            .setNeutralButton("copy catalog JSON") { _, _ ->
+                val widget = buildFromForm() ?: return@setNeutralButton
+                StoreManager.generateAndCachePreview(this@StoreActivity, widget)
+                val json = StoreManager.catalogEntryJson(widget).toString(2)
+                val clipboard = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                clipboard.setPrimaryClip(android.content.ClipData.newPlainText("moth-widget", json))
+                Toast.makeText(
+                    this,
+                    "Catalog entry copied — paste it into your fork's store/catalog.json to publish",
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+            .setNegativeButton("cancel", null)
+            .show()
     }
 
     private fun showSourceDialog() {

@@ -64,6 +64,10 @@ object ArchBootstrap {
     fun isReady(context: Context): Boolean =
         marker(context).exists() && File(rootfsDir(context), "bin/bash").exists()
 
+    /** tmux inside the rootfs (persistent per-tab sessions; installed at finalize). */
+    fun tmuxAvailable(context: Context): Boolean =
+        File(rootfsDir(context), "usr/bin/tmux").exists()
+
     fun abi(): String =
         Build.SUPPORTED_ABIS.firstOrNull { it in SUPPORTED } ?: Build.SUPPORTED_ABIS.firstOrNull() ?: "arm64-v8a"
 
@@ -193,6 +197,111 @@ object ArchBootstrap {
         finalizeInstall(context, root)
     }
 
+    /**
+     * Streams the whole rootfs as .tar.gz to [out] (backup). Blocking —
+     * call from a thread. [onProgress] reports extracted-so-far bytes.
+     */
+    fun backupRootfs(context: Context, out: java.io.OutputStream, onProgress: (Long) -> Unit) {
+        val root = rootfsDir(context)
+        require(root.exists()) { "Arch rootfs not found (nothing to back up)" }
+        val tar = org.apache.commons.compress.archivers.tar.TarArchiveOutputStream(
+            org.apache.commons.compress.compressors.gzip.GzipCompressorOutputStream(
+                java.io.BufferedOutputStream(out, 256 * 1024)
+            )
+        )
+        tar.setLongFileMode(org.apache.commons.compress.archivers.tar.TarArchiveOutputStream.LONGFILE_POSIX)
+        var done = 0L
+        var lastReport = 0L
+        val buf = ByteArray(256 * 1024)
+        root.walkTopDown().forEach { file ->
+            val rel = file.relativeTo(root).path.replace(File.separatorChar, '/')
+            if (rel.isEmpty()) return@forEach
+            val isLink = try { Files.isSymbolicLink(file.toPath()) } catch (_: Exception) { false }
+            val name = if (file.isDirectory && !isLink) "./$rel/" else "./$rel"
+            val entry = org.apache.commons.compress.archivers.tar.TarArchiveEntry(name)
+            entry.mode = try {
+                var mode = 0
+                for (p in Files.getPosixFilePermissions(file.toPath())) {
+                    mode = mode or when (p) {
+                        java.nio.file.attribute.PosixFilePermission.OWNER_READ -> 256
+                        java.nio.file.attribute.PosixFilePermission.OWNER_WRITE -> 128
+                        java.nio.file.attribute.PosixFilePermission.OWNER_EXECUTE -> 64
+                        java.nio.file.attribute.PosixFilePermission.GROUP_READ -> 32
+                        java.nio.file.attribute.PosixFilePermission.GROUP_WRITE -> 16
+                        java.nio.file.attribute.PosixFilePermission.GROUP_EXECUTE -> 8
+                        java.nio.file.attribute.PosixFilePermission.OTHERS_READ -> 4
+                        java.nio.file.attribute.PosixFilePermission.OTHERS_WRITE -> 2
+                        java.nio.file.attribute.PosixFilePermission.OTHERS_EXECUTE -> 1
+                        else -> 0
+                    }
+                }
+                if (mode == 0) throw IllegalStateException("no mode") else mode
+            } catch (_: Exception) {
+                if (file.isDirectory) 493 else 420 // 0755 / 0644
+            }
+            when {
+                isLink -> {
+                    entry.linkName = Files.readSymbolicLink(file.toPath()).toString()
+                    entry.size = 0
+                    tar.putArchiveEntry(entry)
+                    tar.closeArchiveEntry()
+                }
+                file.isDirectory -> {
+                    entry.size = 0
+                    tar.putArchiveEntry(entry)
+                    tar.closeArchiveEntry()
+                }
+                else -> {
+                    entry.size = file.length()
+                    tar.putArchiveEntry(entry)
+                    file.inputStream().use { input ->
+                        while (true) {
+                            val n = input.read(buf)
+                            if (n == -1) break
+                            tar.write(buf, 0, n)
+                            done += n
+                            if (done - lastReport > 16 * 1024 * 1024) {
+                                lastReport = done
+                                onProgress(done)
+                            }
+                        }
+                    }
+                    tar.closeArchiveEntry()
+                }
+            }
+        }
+        tar.finish()
+        tar.close()
+        onProgress(done)
+    }
+
+    /**
+     * Restores a backup made by [backupRootfs]: replaces the rootfs, then
+     * finalizes (resolv.conf, helpers, keyring, tmux). Blocking.
+     */
+    fun restoreRootfs(context: Context, input: java.io.InputStream, onProgress: (Long) -> Unit) {
+        val cacheFile = File(context.cacheDir, "restore.tar.gz")
+        var copied = 0L
+        input.use { ins ->
+            FileOutputStream(cacheFile).use { outStream ->
+                val buf = ByteArray(256 * 1024)
+                while (true) {
+                    val n = ins.read(buf)
+                    if (n == -1) break
+                    outStream.write(buf, 0, n)
+                    copied += n
+                    onProgress(copied)
+                }
+            }
+        }
+        val root = rootfsDir(context)
+        root.deleteRecursively()
+        root.mkdirs()
+        extractTarGz(cacheFile, root) { _, bytes -> onProgress(bytes) }
+        cacheFile.delete()
+        finalizeInstall(context, root)
+    }
+
     private fun looksComplete(root: File): Boolean =
         (File(root, "usr/bin/bash").exists() || File(root, "bin/bash").exists()) &&
             File(root, "etc/os-release").exists() &&
@@ -222,6 +331,19 @@ object ArchBootstrap {
             if (code != 0) Log.w("Moth", "pacman-key init exited $code: ${out.take(300)}")
         } catch (e: Exception) {
             Log.w("Moth", "pacman-key init failed (non-fatal)", e)
+        }
+
+        // tmux for persistent per-tab sessions (best effort; sessions fall
+        // back to plain bash until it lands, then ensureTmuxAsync retries).
+        try {
+            val (code, out) = ProotShell.runInArch(
+                context,
+                "pacman -Sy --noconfirm --needed tmux",
+                900
+            )
+            if (code != 0) Log.w("Moth", "tmux install exited $code: ${out.take(300)}")
+        } catch (e: Exception) {
+            Log.w("Moth", "tmux install failed (non-fatal)", e)
         }
 
         File(root, ".moth-extracted").createNewFile()

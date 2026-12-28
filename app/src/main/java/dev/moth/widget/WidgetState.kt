@@ -60,6 +60,17 @@ object WidgetState {
             .apply()
     }
 
+    // -- last-render stamps (stale-widget detector) ---------------------------
+
+    fun markRendered(context: Context, slot: Int) {
+        prefs(context).edit()
+            .putLong(key("rendered_at", slot), System.currentTimeMillis())
+            .apply()
+    }
+
+    fun lastRenderedAt(context: Context, slot: Int): Long =
+        prefs(context).getLong(key("rendered_at", slot), 0L)
+
     private fun defaultLines(context: Context, slot: Int): String =
         (if (slot > 0) "Moth tab ${slot + 1}\n\n" else "Moth — terminal flavour of Arch Linux\n\n") +
             "Tap to open the terminal.\n" +

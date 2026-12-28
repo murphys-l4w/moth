@@ -77,6 +77,25 @@ class StyleActivity : Activity() {
         root.addView(SettingsUi.sectionTitle(this, "preview"))
         root.addView(buildPreview())
 
+        // ---- Colors ------------------------------------------------------------
+        root.addView(SettingsUi.sectionTitle(this, "colors"))
+        val colorsCard = SettingsUi.card(this, theme)
+        root.addView(colorsCard)
+        fun colorChanged(newCfg: dev.moth.widget.WidgetConfig) {
+            cfg = newCfg
+            WidgetConfig.save(this, cfg)
+            MothSettings.applyCustomColors(this, cfg.fg, cfg.accent, cfg.dim, cfg.bg, cfg.bgGradientEnd ?: cfg.bg)
+            MothWidgetProvider.updateAll(this)
+            MothSession.applyThemeToEmulator()
+            recreate()
+        }
+        colorsCard.addView(colorRow("text", cfg.fg) { c -> colorChanged(cfg.copy(fg = c)) })
+        colorsCard.addView(colorRow("accent", cfg.accent) { c -> colorChanged(cfg.copy(accent = c)) })
+        colorsCard.addView(colorRow("dim", cfg.dim) { c -> colorChanged(cfg.copy(dim = c)) })
+        colorsCard.addView(colorRow("background", cfg.bg) { c -> colorChanged(cfg.copy(bg = c)) })
+        colorsCard.addView(colorRow("gradient end", cfg.bgGradientEnd ?: cfg.bg) { c -> colorChanged(cfg.copy(bgGradientEnd = c)) })
+        addDividers(colorsCard)
+
         // ---- Widget & mini ---------------------------------------------------
         root.addView(SettingsUi.sectionTitle(this, "widget & mini"))
         val widgetCard = SettingsUi.card(this, theme)
@@ -144,6 +163,18 @@ class StyleActivity : Activity() {
         widgetCard.addView(valueRow("title", cfg.title) { newTitle ->
             cfg = cfg.copy(title = newTitle); saveCfg()
         })
+        widgetCard.addView(valueRow("status prefix", cfg.statusPrefix.ifBlank { "(none)" }) { newPrefix ->
+            cfg = cfg.copy(statusPrefix = if (newPrefix == "(none)") "" else newPrefix); saveCfg()
+        })
+        widgetCard.addView(valueRow("content command", cfg.contentCommand.ifBlank { "(none)" }) { newCmd ->
+            val clean = if (newCmd == "(none)") "" else newCmd.trim()
+            cfg = cfg.copy(contentCommand = clean); saveCfg()
+            if (clean.isNotBlank()) {
+                dev.moth.arch.ProotShell.runWidgetContent(this, MothSession.activeSlot, clean) {
+                    MothWidgetProvider.updateAll(this)
+                }
+            }
+        })
         widgetCard.addView(valueRow("open button", cfg.openLabel) { newLabel ->
             cfg = cfg.copy(openLabel = newLabel); saveCfg()
         })
@@ -155,6 +186,10 @@ class StyleActivity : Activity() {
         })
         widgetCard.addView(valueRow("quick button 3", cfg.quickButtons.getOrNull(2)?.first ?: "—") {
             editQuickButton(2)
+        })
+        widgetCard.addView(SettingsUi.text(this, "[ edit raw widget.json ]", 14f, theme.dim).apply {
+            setPadding(0, SettingsUi.dp(this@StyleActivity, 12), 0, 0)
+            setOnClickListener { showRawJsonEditor() }
         })
         widgetCard.addView(SettingsUi.text(this, "[ reset widget style ]", 14f, theme.dim).apply {
             setPadding(0, SettingsUi.dp(this@StyleActivity, 12), 0, 0)
@@ -458,6 +493,120 @@ class StyleActivity : Activity() {
         })
         row.addView(SettingsUi.text(this, value, 14f, theme.fg))
         return row
+    }
+
+    /** Label + hex value + tappable swatch → color picker dialog. */
+    private fun colorRow(label: String, color: Int, onPick: (Int) -> Unit): View {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            setPadding(0, SettingsUi.dp(this@StyleActivity, 10), 0, SettingsUi.dp(this@StyleActivity, 10))
+            isClickable = true
+            setOnClickListener { showColorPicker(label, color, onPick) }
+        }
+        row.addView(SettingsUi.text(this, label, 15f, theme.dim).apply {
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        row.addView(SettingsUi.text(this, String.format("#%06X", color and 0xFFFFFF), 13f, theme.fg))
+        row.addView(View(this).apply {
+            background = SettingsUi.rounded(this@StyleActivity, color, 8, strokeColor = 0xFF444444.toInt())
+            layoutParams = LinearLayout.LayoutParams(
+                SettingsUi.dp(this@StyleActivity, 34), SettingsUi.dp(this@StyleActivity, 34)
+            ).apply { marginStart = SettingsUi.dp(this@StyleActivity, 12) }
+        })
+        return row
+    }
+
+    private fun showColorPicker(title: String, current: Int, onPick: (Int) -> Unit) {
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(SettingsUi.dp(this@StyleActivity, 20), SettingsUi.dp(this@StyleActivity, 8),
+                SettingsUi.dp(this@StyleActivity, 20), 0)
+        }
+        val palette = listOf(
+            0xFF000000, 0xFFFFFFFF, 0xFF808080, 0xFFC0C0C0, 0xFF7AA2F7, 0xFFCBA6F7,
+            0xFFF7768E, 0xFF9ECE6A, 0xFFE0AF68, 0xFFFE8019, 0xFFA7C080, 0xFF88C0D0,
+            0xFFEB6F92, 0xFFDCD7BA, 0xFFEBDBB2, 0xFF4C4F69, 0xFF8839EF, 0xFFAF3A03
+        ).map { it.toInt() }
+        var dialogRef: android.app.AlertDialog? = null
+        for (chunk in palette.chunked(6)) {
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            for (color in chunk) {
+                row.addView(View(this).apply {
+                    background = SettingsUi.rounded(this@StyleActivity, color, 8,
+                        strokeColor = 0xFF444444.toInt())
+                    layoutParams = LinearLayout.LayoutParams(
+                        SettingsUi.dp(this@StyleActivity, 38), SettingsUi.dp(this@StyleActivity, 38)
+                    ).apply {
+                        marginEnd = SettingsUi.dp(this@StyleActivity, 8)
+                        bottomMargin = SettingsUi.dp(this@StyleActivity, 8)
+                    }
+                    isClickable = true
+                    setOnClickListener {
+                        onPick(color)
+                        dialogRef?.dismiss()
+                    }
+                })
+            }
+            container.addView(row)
+        }
+        val hexEdit = EditText(this).apply {
+            hint = "#RRGGBB"
+            setText(String.format("#%06X", current and 0xFFFFFF))
+            setSingleLine(true)
+            setPadding(0, SettingsUi.dp(this@StyleActivity, 10), 0, 0)
+        }
+        container.addView(hexEdit)
+        val dialog = AlertDialog.Builder(this)
+            .setTitle(title)
+            .setView(container)
+            .setPositiveButton("apply hex") { _, _ ->
+                val raw = hexEdit.text.toString().trim().removePrefix("#")
+                try {
+                    val parsed = android.graphics.Color.parseColor("#$raw")
+                    onPick(parsed)
+                } catch (_: Exception) {
+                    android.widget.Toast.makeText(this@StyleActivity, "Not a hex color: #$raw", android.widget.Toast.LENGTH_LONG).show()
+                }
+            }
+            .setNegativeButton("cancel", null)
+            .create()
+        dialogRef = dialog
+        dialog.show()
+    }
+
+    /** Full GUI editor for ~/.moth/widget.json (same file the terminal/OpenCode edits). */
+    private fun showRawJsonEditor() {
+        val file = dev.moth.arch.ArchBootstrap.widgetConfigFile(this)
+        val edit = EditText(this).apply {
+            setText(runCatching { file.readText() }.getOrDefault("{}"))
+            hint = "{ ... }"
+            minLines = 10
+            gravity = android.view.Gravity.TOP
+            typeface = android.graphics.Typeface.MONOSPACE
+            textSize = 12f
+        }
+        val scroll = ScrollView(this).apply {
+            setPadding(SettingsUi.dp(this@StyleActivity, 16), 0, SettingsUi.dp(this@StyleActivity, 16), 0)
+            addView(edit)
+        }
+        AlertDialog.Builder(this)
+            .setTitle("widget.json")
+            .setView(scroll)
+            .setPositiveButton("save") { _, _ ->
+                try {
+                    org.json.JSONObject(edit.text.toString()) // validate first
+                    file.parentFile?.mkdirs()
+                    file.writeText(edit.text.toString() + "\n")
+                    cfg = WidgetConfig.load(this)
+                    saveCfg()
+                    recreate()
+                } catch (e: Exception) {
+                    android.widget.Toast.makeText(this, "Invalid JSON: ${e.message}", android.widget.Toast.LENGTH_LONG).show()
+                }
+            }
+            .setNegativeButton("cancel", null)
+            .show()
     }
 
     private fun showWallpaperDialog() {

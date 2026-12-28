@@ -268,6 +268,147 @@ object StoreManager {
 
     fun isInstalled(context: Context, id: String): Boolean = installedIds(context).contains(id)
 
+    // -- make-a-widget wizard ---------------------------------------------------
+
+    fun slugify(name: String): String =
+        name.lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-')
+            .ifBlank { "widget" } + "-" + System.currentTimeMillis().toString(36)
+
+    /** Builds (but does not apply) a user-made widget pack. */
+    fun buildCustomWidget(
+        name: String,
+        author: String,
+        description: String,
+        face: String,
+        contentCommand: String,
+        quickLabel: String,
+        quickCommand: String,
+        themePreset: String?
+    ): StoreWidget {
+        val cfg = JSONObject()
+        if (face.isNotBlank()) cfg.put("face", face)
+        if (contentCommand.isNotBlank()) cfg.put("contentCommand", contentCommand.take(400))
+        if (quickLabel.isNotBlank() && quickCommand.isNotBlank()) {
+            cfg.put(
+                "quickButtons",
+                org.json.JSONArray()
+                    .put(JSONObject().put("label", quickLabel.take(40)).put("command", quickCommand.take(300)))
+            )
+        }
+        return StoreWidget(
+            id = slugify(name),
+            name = name,
+            author = author.ifBlank { "me" },
+            description = description,
+            face = face.ifBlank { "terminal" },
+            tags = listOf("custom"),
+            themePreset = themePreset,
+            config = cfg,
+            sourceUrl = "",
+            category = "custom",
+            size = "4x3",
+            rating = 0.0,
+            version = "1.0.0",
+            license = "MIT",
+            previewUrl = "",
+            packages = emptyList(),
+            commands = listOfNotNull(contentCommand.takeIf { it.isNotBlank() }),
+            permissions = emptyList()
+        )
+    }
+
+    /** The catalog.json entry for [widget], ready to paste into a fork's store/catalog.json. */
+    fun catalogEntryJson(widget: StoreWidget): JSONObject {
+        val entry = JSONObject()
+            .put("id", widget.id)
+            .put("name", widget.name)
+            .put("author", widget.author)
+            .put("description", widget.description)
+            .put("category", widget.category)
+            .put("size", widget.size)
+            .put("rating", 0)
+            .put("version", widget.version)
+            .put("license", widget.license)
+            .put("face", widget.face)
+            .put("tags", org.json.JSONArray(widget.tags))
+            .put("previewUrl", widget.previewUrl)
+            .put("packages", org.json.JSONArray(widget.packages))
+            .put("commands", org.json.JSONArray(widget.commands))
+            .put("permissions", org.json.JSONArray(widget.permissions))
+            .put("config", widget.config)
+            .put("sourceUrl", "https://github.com/murphys-l4w/moth")
+        widget.themePreset?.let { entry.put("themePreset", it) }
+        return entry
+    }
+
+    /**
+     * Renders a preview bitmap for a user-made widget (gradient + name +
+     * face sample) and caches it where the store looks for previews.
+     */
+    fun generateAndCachePreview(context: Context, widget: StoreWidget) {
+        try {
+            fun color(key: String, fallback: Int): Int = try {
+                android.graphics.Color.parseColor(widget.config.optString(key))
+            } catch (_: Exception) {
+                fallback
+            }
+            val bg = color("bg", 0xFF000000.toInt())
+            val end = color("bgGradientEnd", 0xFF1C1C1C.toInt())
+            val fg = color("fg", 0xFFFFFFFF.toInt())
+            val accent = color("accent", 0xFFFFFFFF.toInt())
+            val bmp = android.graphics.Bitmap.createBitmap(800, 500, android.graphics.Bitmap.Config.ARGB_8888)
+            val canvas = android.graphics.Canvas(bmp)
+            val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+            paint.shader = android.graphics.LinearGradient(
+                0f, 0f, 800f, 500f, bg, end, android.graphics.Shader.TileMode.CLAMP
+            )
+            canvas.drawRect(0f, 0f, 800f, 500f, paint)
+            paint.shader = android.graphics.RadialGradient(
+                620f, 120f, 320f,
+                (40 shl 24) or (accent and 0xFFFFFF), accent and 0x00FFFFFF,
+                android.graphics.Shader.TileMode.CLAMP
+            )
+            canvas.drawRect(0f, 0f, 800f, 500f, paint)
+            paint.shader = null
+            paint.typeface = android.graphics.Typeface.MONOSPACE
+            paint.color = fg
+            paint.textSize = 40f
+            canvas.drawText(widget.name.take(28), 48f, 96f, paint)
+            paint.textSize = 26f
+            paint.color = accent
+            when (widget.face) {
+                "clock" -> {
+                    paint.textSize = 120f
+                    paint.color = fg
+                    val time = java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault())
+                        .format(java.util.Date())
+                    canvas.drawText(time, 48f, 300f, paint)
+                }
+                "sysinfo" -> {
+                    paint.color = fg
+                    dev.moth.widget.MothWidgetProvider.sysinfoText(context)
+                        .lines().take(6).forEachIndexed { i, line ->
+                            canvas.drawText(line.take(44), 48f, 180f + i * 44f, paint)
+                        }
+                }
+                else -> {
+                    val cmd = widget.config.optString("contentCommand").replace("%-", "")
+                    val sample = if (cmd.isNotBlank()) "❯ ${cmd.take(30)}" else "❯ ls"
+                    canvas.drawText(sample, 48f, 210f, paint)
+                    paint.color = fg
+                    canvas.drawText("Documents   Projects", 48f, 262f, paint)
+                    canvas.drawText("notes.md   run.sh", 48f, 306f, paint)
+                }
+            }
+            val dir = java.io.File(context.cacheDir, "store-previews").apply { mkdirs() }
+            val safeId = widget.id.replace(Regex("[^A-Za-z0-9_-]"), "_")
+            java.io.FileOutputStream(java.io.File(dir, "$safeId.img")).use { out ->
+                bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out)
+            }
+        } catch (_: Exception) { /* preview is cosmetic */
+        }
+    }
+
     private fun sanitizeButtons(array: JSONArray): JSONArray {
         val out = JSONArray()
         for (i in 0 until minOf(array.length(), 3)) {

@@ -151,6 +151,19 @@ object MothSettings {
         dev.moth.arch.ArchBootstrap.writeThemeEnv(context, theme)
     }
 
+    /** Individual color edits (Style pickers) become the "Custom" theme. */
+    fun applyCustomColors(context: Context, fg: Int, accent: Int, dim: Int, bg: Int, gradientEnd: Int) {
+        prefs(context).edit()
+            .putString("themeName", "Custom")
+            .putInt("themeBg", bg)
+            .putInt("themeSurface", bg) // surfaces follow bg in custom mode (cards derive contrast from fg/bg)
+            .putInt("themeFg", fg)
+            .putInt("themeDim", dim)
+            .putInt("themeAccent", accent)
+            .putInt("themeGradientEnd", gradientEnd)
+            .apply()
+    }
+
     // -- terminal / behaviour prefs ------------------------------------------
 
     var terminalFontDp: Int

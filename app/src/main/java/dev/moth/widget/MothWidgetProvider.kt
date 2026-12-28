@@ -128,6 +128,9 @@ class MothWidgetProvider : AppWidgetProvider() {
          * Full rendering first; on any failure, a minimal safe update.
          */
         fun updateOne(context: Context, manager: AppWidgetManager, widgetId: Int) {
+            // Stamp every render attempt: Settings uses this to detect a
+            // frozen widget (e.g. One UI sleeping the app process).
+            runCatching { WidgetState.markRendered(context, slotFor(context, widgetId)) }
             try {
                 updateOneFull(context, manager, widgetId)
             } catch (e: Throwable) {

@@ -18,16 +18,47 @@ object ProotShell {
 
     data class SessionSpec(val program: String, val args: Array<String>, val cwd: String, val env: Array<String>)
 
-    fun interactiveSession(context: Context): SessionSpec? {
+    fun interactiveSession(context: Context, slot: Int = 0): SessionSpec? {
         val proot = ArchBootstrap.prootFile(context) ?: return null
         if (!ArchBootstrap.isReady(context)) return null
-        val args = prootArgs(context, proot).toTypedArray() + arrayOf("/bin/bash", "-l")
+        // Persistent tabs: each slot runs inside its own tmux session
+        // (moth-<slot>), so shells survive tab switches, activity restarts
+        // and client (re)connects. tmux is installed at Arch install time;
+        // until it lands (or if the install failed) we fall back to bash.
+        val shellArgv: Array<String> = if (ArchBootstrap.tmuxAvailable(context)) {
+            arrayOf(
+                "/bin/bash", "-lc",
+                "exec tmux new-session -A -s moth-$slot -e TERM=xterm-256color /bin/bash -l"
+            )
+        } else {
+            ensureTmuxAsync(context)
+            arrayOf("/bin/bash", "-l")
+        }
+        val args = prootArgs(context, proot).toTypedArray() + shellArgv
         return SessionSpec(
             program = proot.absolutePath,
             args = args,
             cwd = context.filesDir.absolutePath,
             env = env(context)
         )
+    }
+
+    @Volatile
+    private var tmuxInstallStarted = false
+
+    /** Installs tmux in the background (one attempt per process) if missing. */
+    fun ensureTmuxAsync(context: Context) {
+        if (tmuxInstallStarted || ArchBootstrap.tmuxAvailable(context)) return
+        tmuxInstallStarted = true
+        val appCtx = context.applicationContext
+        Thread {
+            try {
+                val (code, out) = runInArch(appCtx, "pacman -Sy --noconfirm --needed tmux", 900)
+                android.util.Log.i("Moth", "tmux install exit=$code ${out.take(200)}")
+            } catch (t: Throwable) {
+                android.util.Log.w("Moth", "tmux install failed (non-fatal)", t)
+            }
+        }.apply { name = "moth-tmux-install"; isDaemon = true }.start()
     }
 
     /** Headless: runs [command] in Arch, saves its tail to the widget slot, then [onDone]. */

@@ -140,7 +140,7 @@ object MothSession {
         st.startedAt = System.currentTimeMillis()
         activeSlot = slot
 
-        val spec = if (fallbackDiagnostic == null) ProotShell.interactiveSession(ctx) else null
+        val spec = if (fallbackDiagnostic == null) ProotShell.interactiveSession(ctx, slot) else null
         st.isProot = spec != null
 
         val newSession = if (spec != null) {
@@ -188,6 +188,13 @@ object MothSession {
         val victim = st.session
         st.session = null // null first: the late finish callback must be ignored
         st.finished = true
+        // End the persistent tmux session too (its own short proot client
+        // talks to the server over the socket, independent of the victim).
+        if (ArchBootstrap.tmuxAvailable(ctx)) {
+            Thread {
+                ProotShell.runInArch(ctx, "tmux kill-session -t moth-$slot 2>/dev/null; true", 30)
+            }.apply { isDaemon = true }.start()
+        }
         if (victim != null) killSessionProcess(victim)
         WidgetState.clearSlot(ctx, slot)
         dev.moth.widget.WidgetConfig.clearOverlay(ctx, slot)
