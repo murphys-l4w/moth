@@ -36,6 +36,10 @@ class StyleActivity : Activity() {
     private lateinit var previewBody: TextView
     private lateinit var previewButtons: TextView
     private lateinit var previewOverlay: LinearLayout
+    private lateinit var previewClock: TextView
+    private lateinit var previewQuickRow: LinearLayout
+    private lateinit var previewQuickViews: List<TextView>
+    private lateinit var previewRefresh: TextView
     private lateinit var presetRow: LinearLayout
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -321,6 +325,12 @@ class StyleActivity : Activity() {
         }
     }
 
+    /**
+     * The preview IS the real widget layout (widget_moth.xml inflated in our
+     * own window), so header/status/clock/body/buttons/padding all match the
+     * home-screen widget by construction. Only the remote-update plumbing
+     * (RemoteViews actions, pending intents) is replaced by direct setters.
+     */
     private fun buildPreview(): View {
         val frame = FrameLayout(this).apply {
             layoutParams = SettingsUi.cardParams(this@StyleActivity)
@@ -328,61 +338,28 @@ class StyleActivity : Activity() {
             setPadding(SettingsUi.dp(this@StyleActivity, 10), SettingsUi.dp(this@StyleActivity, 10),
                 SettingsUi.dp(this@StyleActivity, 10), SettingsUi.dp(this@StyleActivity, 10))
         }
-        val inner = FrameLayout(this).apply {
-            layoutParams = FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, SettingsUi.dp(this@StyleActivity, 168)
-            )
-        }
-        previewImage = ImageView(this).apply {
-            scaleType = ImageView.ScaleType.FIT_XY
-            layoutParams = FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
-            )
-        }
-        inner.addView(previewImage)
+        val inflated = layoutInflater.inflate(R.layout.widget_moth, frame, false)
+        inflated.layoutParams = FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, SettingsUi.dp(this, 168)
+        )
+        frame.addView(inflated)
 
-        val overlay = LinearLayout(this).apply {
-            previewOverlay = this
-            orientation = LinearLayout.VERTICAL
-            layoutParams = FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
-            )
-            setPadding(SettingsUi.dp(this@StyleActivity, 14), SettingsUi.dp(this@StyleActivity, 12),
-                SettingsUi.dp(this@StyleActivity, 14), SettingsUi.dp(this@StyleActivity, 12))
-        }
-        previewTitle = SettingsUi.text(this, cfg.title, 14f, cfg.fg, bold = true)
-        previewStatus = SettingsUi.text(this, "Arch Linux", 11f, cfg.accent)
-        val headerRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            addView(previewTitle)
-            val spacer = View(this@StyleActivity).apply {
-                layoutParams = LinearLayout.LayoutParams(0, 1, 1f)
-            }
-            addView(spacer)
-            addView(previewStatus)
-        }
-        overlay.addView(headerRow)
-        previewBody = SettingsUi.text(this, "❯ ls\nDocuments  Projects  notes.md\n❯ opencode", 12f, cfg.fg).apply {
-            setPadding(0, SettingsUi.dp(this@StyleActivity, 10), 0, 0)
-        }
-        overlay.addView(previewBody)
-        val spacer2 = View(this).apply {
-            layoutParams = LinearLayout.LayoutParams(1, 0, 1f)
-        }
-        overlay.addView(spacer2)
-        previewButtons = SettingsUi.text(this, buttonsPreviewText(), 12f, cfg.accent).apply {
-            maxLines = 1
-            ellipsize = android.text.TextUtils.TruncateAt.END
-        }
-        overlay.addView(previewButtons)
-        inner.addView(overlay)
-        frame.addView(inner)
+        // Grab the real widget views (same ids the provider drives).
+        previewImage = inflated.findViewById(R.id.widgetBg)
+        previewOverlay = inflated.findViewById(R.id.widgetRoot)
+        previewTitle = inflated.findViewById(R.id.widgetTitle)
+        previewStatus = inflated.findViewById(R.id.widgetStatus)
+        previewBody = inflated.findViewById(R.id.widgetTerminal)
+        previewClock = inflated.findViewById(R.id.widgetClock)
+        previewButtons = inflated.findViewById(R.id.widgetOpen) // anchor; row handled below
+        previewQuickRow = inflated.findViewById(R.id.widgetQuickRow)
+        previewQuickViews = listOf(
+            inflated.findViewById(R.id.widgetFastfetch),
+            inflated.findViewById(R.id.widgetPacman),
+            inflated.findViewById(R.id.widgetQuick3)
+        )
+        previewRefresh = inflated.findViewById(R.id.widgetRefresh)
         return frame
-    }
-
-    private fun buttonsPreviewText(): String {
-        val labels = cfg.quickButtons.map { it.first }
-        return listOf(cfg.openLabel) .plus(labels).joinToString("   ")
     }
 
     private fun refreshPreview() {
@@ -390,46 +367,61 @@ class StyleActivity : Activity() {
         previewImage.setImageBitmap(MothWidgetProvider.backgroundBitmap(this, cfg))
         val pad = SettingsUi.dp(this, cfg.widgetPaddingDp.toInt())
         previewOverlay.setPadding(pad, pad, pad, pad)
-        previewTitle.text = cfg.title
-        previewTitle.setTextColor(cfg.fg)
-        // Right side of the preview header mirrors the real widget: clock
-        // when enabled, otherwise the status line.
-        if (cfg.showClock) {
-            previewStatus.text = java.text.SimpleDateFormat(
-                "HH:mm", java.util.Locale.getDefault()
-            ).format(java.util.Date())
-            previewStatus.setTextColor(cfg.dim)
-        } else {
-            previewStatus.text = cfg.statusPrefix + "Arch Linux"
-            previewStatus.setTextColor(cfg.accent)
-        }
-        previewStatus.visibility = View.VISIBLE
-        previewStatus.maxLines = 1
-        previewStatus.ellipsize = android.text.TextUtils.TruncateAt.END
-        previewBody.setTextColor(cfg.fg)
+
+        // Title + status exactly as the provider builds them (slot 0, no
+        // stored session lines — the preview uses representative content).
         when (cfg.face) {
             "clock" -> {
+                previewTitle.text = cfg.title
                 previewBody.text = java.text.SimpleDateFormat(
                     "HH:mm", java.util.Locale.getDefault()
                 ).format(java.util.Date())
-                previewBody.textSize = 34f
+                previewBody.textSize = 42f
                 previewStatus.text = java.text.SimpleDateFormat(
                     "EEE, d MMM", java.util.Locale.getDefault()
                 ).format(java.util.Date())
-                previewStatus.setTextColor(cfg.accent)
             }
             "sysinfo" -> {
+                previewTitle.text = "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}"
+                previewStatus.text = "sysinfo"
                 previewBody.text = MothWidgetProvider.sysinfoText(this)
                 previewBody.textSize = cfg.terminalTextSizeSp
             }
             else -> {
-                previewBody.text = "❯ ls\nDocuments  Projects  notes.md\n❯ opencode"
+                previewTitle.text = cfg.title
+                previewBody.text = if (cfg.contentCommand.isNotBlank()) {
+                    "❯ ls\nDocuments  Projects  notes.md\n❯ opencode"
+                } else {
+                    "❯ ls\nDocuments  Projects  notes.md\n❯ opencode"
+                }
                 previewBody.textSize = cfg.terminalTextSizeSp
+                previewStatus.text = cfg.statusPrefix + "Arch Linux"
             }
         }
-        previewButtons.text = buttonsPreviewText()
+        previewTitle.setTextColor(cfg.fg)
+        previewStatus.setTextColor(cfg.accent)
+        previewBody.setTextColor(cfg.fg)
+        previewBody.maxLines = cfg.terminalLines
+        previewClock.text = java.text.SimpleDateFormat(
+            "HH:mm", java.util.Locale.getDefault()
+        ).format(java.util.Date())
+        previewClock.setTextColor(cfg.dim)
+        previewClock.visibility = if (cfg.showClock) View.VISIBLE else View.GONE
+
+        // Buttons: real labels/colors/visibility, like RemoteViews would set.
+        previewQuickRow.visibility = if (cfg.showQuickButtons) View.VISIBLE else View.GONE
+        previewButtons.text = cfg.openLabel
         previewButtons.setTextColor(cfg.accent)
-        previewButtons.visibility = if (cfg.showQuickButtons) View.VISIBLE else View.GONE
+        previewQuickViews.forEachIndexed { index, button ->
+            val entry = cfg.quickButtons.getOrNull(index)
+            button.visibility = if (entry != null) View.VISIBLE else View.GONE
+            if (entry != null) {
+                button.text = entry.first
+                button.setTextColor(cfg.fg)
+            }
+        }
+        previewRefresh.setTextColor(cfg.dim)
+        previewRefresh.visibility = View.VISIBLE
     }
 
     private fun saveCfg() {
