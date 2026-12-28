@@ -32,6 +32,7 @@ class MiniTerminalActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         MothSession.init(this)
+        if (dev.moth.arch.ArchBootstrap.isWaydroid()) title = "Moth — mini terminal"
         setContentView(R.layout.activity_mini)
 
         miniStatus = findViewById(R.id.miniStatus)

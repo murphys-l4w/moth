@@ -46,6 +46,8 @@ class TerminalActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         MothSession.init(this)
+        // Waydroid runs each activity as its own host window: name them well.
+        if (ArchBootstrap.isWaydroid()) title = "Moth — Arch terminal"
         // At targetSdk 28 the window decor-fits by default (no enforced
         // edge-to-edge), so only pad the bottom by the IME inset.
         androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, true)
@@ -304,9 +306,17 @@ class TerminalActivity : Activity() {
             statusText.text = "Android sh — install Arch to get pacman"
             when {
                 ArchBootstrap.rootfsUrl() == null ->
-                    installText.text =
-                        "No Arch Linux ARM build exists for ${ArchBootstrap.abi()} yet " +
-                            "(x86_64 emulator). A real-phone (arm64) build installs fine."
+                    installText.text = when (ArchBootstrap.abi()) {
+                        "x86_64" ->
+                            if (ArchBootstrap.isWaydroid()) {
+                                "Waydroid detected: installs native x86_64 Arch (archlinux-bootstrap). " +
+                                    "If a backup is in Downloads it will be reused instead of downloading."
+                            } else {
+                                "Emulator (x86_64): installing native x86_64 Arch should work here too."
+                            }
+                        else ->
+                            "No Arch Linux build exists for ${ArchBootstrap.abi()} yet."
+                    }
                 ArchBootstrap.prootFile(this) == null ->
                     installText.text =
                         "PRoot binary not bundled in this build. Run tools/get-proot.sh " +

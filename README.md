@@ -93,6 +93,23 @@ launcher — One UI, Pixel, anything) rather than replacing the home screen;
 there's no Wayland compositor or graphical Linux apps. Graphical apps via
 Termux:X11-style bridges are a possible future direction.
 
+## Waydroid
+
+Moth works in [Waydroid](https://waydroid.io) for desktop testing (handy
+when your phone isn't handy):
+
+- Install the APK as usual (`waydroid app install moth-vX.apk` or via adb).
+- On x86_64 it downloads the official **archlinux-bootstrap** (`.tar.zst`)
+  and runs native x86_64 Arch under PRoot — no ARM translation.
+- Each Moth activity becomes its own desktop window, titled
+  ("Moth — Arch terminal", "Moth — settings", …).
+- If `Downloads/moth-arch-backup.tar.gz` exists in shared storage, install
+  reuses it instead of downloading ~800 MB again.
+- Note: Waydroid's own launcher may not host AppWidgets in all setups —
+  the terminal/Settings/Store surfaces are the way to test there; the
+  widget itself is best tested on a phone or emulator with a launcher that
+  supports widgets.
+
 ## Updates (in-app)
 
 Moth checks GitHub Releases for a newer version on launch (throttled to

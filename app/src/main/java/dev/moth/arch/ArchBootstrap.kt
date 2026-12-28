@@ -1,6 +1,8 @@
 package dev.moth.arch
 
+import android.content.ContentUris
 import android.content.Context
+import android.net.Uri
 import android.os.Build
 import android.system.Os
 import android.util.Log
@@ -28,6 +30,47 @@ import java.nio.file.Paths
 object ArchBootstrap {
 
     fun rootfsDir(context: Context): File = File(context.filesDir, "arch-rootfs")
+
+    /** True when running inside Waydroid (desktop-like host, /data shared). */
+    fun isWaydroid(): Boolean =
+        android.os.Build.FINGERPRINT.contains("waydroid", ignoreCase = true) ||
+            android.os.Build.MODEL.contains("waydroid", ignoreCase = true) ||
+            File("/system/etc/waydroid.ini").exists() ||
+            File("/init.waydroid.rc").exists()
+
+    /**
+     * A rootfs backup previously saved to shared storage
+     * (Downloads/moth-arch-backup.tar.gz via MediaStore on Android 10+,
+     * or the app's external download dir on older versions). Lets a fresh
+     * install (e.g. in Waydroid) reuse a host/phone backup instead of
+     * re-downloading ~800 MB.
+     */
+    fun findSharedBackup(context: Context): Uri? {
+        return try {
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+                val collection = android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI
+                val projection = arrayOf(android.provider.MediaStore.Downloads._ID)
+                val selection = "${android.provider.MediaStore.Downloads.DISPLAY_NAME} = ?"
+                context.contentResolver.query(
+                    collection, projection, selection,
+                    arrayOf("moth-arch-backup.tar.gz"), null
+                )?.use { cursor ->
+                    if (cursor.moveToFirst()) {
+                        val id = cursor.getLong(0)
+                        android.content.ContentUris.withAppendedId(collection, id)
+                    } else null
+                }
+            } else {
+                val f = File(
+                    context.getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS),
+                    "moth-arch-backup.tar.gz"
+                )
+                if (f.exists()) android.net.Uri.fromFile(f) else null
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
 
     /** Widget customisation JSON; inside Arch it appears at ~/.moth/widget.json. */
     fun widgetConfigFile(context: Context): File = File(context.filesDir, "moth-widget.json")
@@ -76,20 +119,32 @@ object ArchBootstrap {
      * os.archlinuxarm.org host currently serves an SSL certificate whose
      * name doesn't match the hostname, which Android rejects outright —
      * so the well-known ALARM mirrors go first and upstream is the fallback.
-     * Empty for ABIs with no ALARM build (x86_64; see README roadmap).
+     * x86_64 (Waydroid/emulators) uses the official archlinux-bootstrap
+     * .tar.zst instead — native-speed Arch on x86_64 hosts.
      */
     fun rootfsUrls(): List<String> {
-        val file = when (abi()) {
-            "arm64-v8a" -> "ArchLinuxARM-aarch64-latest.tar.gz"
-            "armeabi-v7a" -> "ArchLinuxARM-armv7-latest.tar.gz"
-            else -> return emptyList()
+        return when (abi()) {
+            "arm64-v8a" -> listOf(
+                "https://mirror.csclub.uwaterloo.ca/archlinuxarm/os/ArchLinuxARM-aarch64-latest.tar.gz",
+                "https://mirrors.dotsrc.org/archlinuxarm/os/ArchLinuxARM-aarch64-latest.tar.gz",
+                "https://os.archlinuxarm.org/os/ArchLinuxARM-aarch64-latest.tar.gz"
+            )
+            "armeabi-v7a" -> listOf(
+                "https://mirror.csclub.uwaterloo.ca/archlinuxarm/os/ArchLinuxARM-armv7-latest.tar.gz",
+                "https://mirrors.dotsrc.org/archlinuxarm/os/ArchLinuxARM-armv7-latest.tar.gz",
+                "https://os.archlinuxarm.org/os/ArchLinuxARM-armv7-latest.tar.gz"
+            )
+            "x86_64" -> listOf(
+                "https://mirror.csclub.uwaterloo.ca/archlinux/archlinux-bootstrap.tar.zst",
+                "https://mirrors.dotsrc.org/archlinux/archlinux-bootstrap.tar.zst",
+                "https://geo.mirror.pkgbuild.com/archlinux-bootstrap.tar.zst"
+            )
+            else -> emptyList()
         }
-        return listOf(
-            "https://mirror.csclub.uwaterloo.ca/archlinuxarm/os/$file",
-            "https://mirrors.dotsrc.org/archlinuxarm/os/$file",
-            "https://os.archlinuxarm.org/os/$file"
-        )
     }
+
+    /** True for the x86_64 bootstrap (.tar.zst) rootfs. */
+    fun isBootstrapTar(): Boolean = abi() == "x86_64"
 
     fun rootfsUrl(): String? = rootfsUrls().firstOrNull()
 
@@ -175,24 +230,62 @@ object ArchBootstrap {
             return
         }
 
-        val tarball = File(context.cacheDir, "arch-rootfs.tar.gz")
+        val tarball = File(context.cacheDir, if (isBootstrapTar()) "arch-rootfs.tar.zst" else "arch-rootfs.tar.gz")
         var lastError: Exception? = null
-        for (url in urls) {
+        val sharedBackup = findSharedBackup(context)
+        if (sharedBackup != null) {
             try {
-                download(url, tarball, onProgress)
+                context.contentResolver.openInputStream(sharedBackup)?.use { input ->
+                    FileOutputStream(tarball).use { output ->
+                        val buf = ByteArray(256 * 1024)
+                        var done = 0L
+                        while (true) {
+                            val n = input.read(buf)
+                            if (n == -1) break
+                            output.write(buf, 0, n)
+                            done += n
+                            onProgress(done, -1)
+                        }
+                    }
+                } ?: throw java.io.IOException("couldn't open shared backup")
                 lastError = null
-                break
             } catch (e: Exception) {
                 lastError = e
                 tarball.delete()
             }
         }
-        if (lastError != null) throw lastError
+        if (lastError != null || !tarball.exists() || tarball.length() == 0L) {
+            for (url in urls) {
+                try {
+                    download(url, tarball, onProgress)
+                    lastError = null
+                    break
+                } catch (e: Exception) {
+                    lastError = e
+                    tarball.delete()
+                }
+            }
+            if (lastError != null) throw lastError
+        }
 
         root.deleteRecursively()
         root.mkdirs()
-        extractTarGz(tarball, root, onExtracting)
+        extractArchive(tarball, root, onExtracting)
         tarball.delete()
+        // The x86 bootstrap tarball nests everything under root.x86_64/;
+        // flatten it to the rootfs root our code expects.
+        if (isBootstrapTar()) {
+            val nested = File(root, "root.x86_64")
+            if (nested.isDirectory) {
+                nested.listFiles()?.forEach { child ->
+                    if (!child.renameTo(File(root, child.name))) {
+                        child.copyRecursively(File(root, child.name), overwrite = true)
+                        child.deleteRecursively()
+                    }
+                }
+                nested.deleteRecursively()
+            }
+        }
 
         finalizeInstall(context, root)
     }
@@ -297,7 +390,7 @@ object ArchBootstrap {
         val root = rootfsDir(context)
         root.deleteRecursively()
         root.mkdirs()
-        extractTarGz(cacheFile, root) { _, bytes -> onProgress(bytes) }
+        extractArchive(cacheFile, root) { _, bytes -> onProgress(bytes) }
         cacheFile.delete()
         finalizeInstall(context, root)
     }
@@ -455,14 +548,18 @@ object ArchBootstrap {
         }
     }
 
-    private fun extractTarGz(
-        tarball: File,
+    private fun extractArchive(
+        archive: File,
         destRoot: File,
         onExtracting: (files: Int, extractedBytes: Long) -> Unit = { _, _ -> }
     ) {
-        TarArchiveInputStream(
-            GzipCompressorInputStream(BufferedInputStream(FileInputStream(tarball), 256 * 1024))
-        ).use { tar ->
+        val raw: java.io.InputStream = BufferedInputStream(FileInputStream(archive), 256 * 1024)
+        val stream: java.io.InputStream = if (archive.name.endsWith(".zst")) {
+            io.airlift.compress.zstd.ZstdInputStream(raw)
+        } else {
+            GzipCompressorInputStream(raw)
+        }
+        TarArchiveInputStream(stream).use { tar ->
             val buf = ByteArray(256 * 1024)
             var fileCount = 0
             var extractedBytes = 0L

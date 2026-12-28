@@ -48,6 +48,7 @@ class SettingsActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (ArchBootstrap.isWaydroid()) title = "Moth — settings"
         MothSettings.init(this)
         MothSession.init(this)
         theme = MothSettings.theme(this)
@@ -292,8 +293,12 @@ class SettingsActivity : Activity() {
 
     // ------------------------------------------------------------ row texts
 
-    private fun linuxSubtitleText(): String =
-        if (ArchBootstrap.isReady(this)) "installed · remove" else "not installed · tap to install"
+    private fun linuxSubtitleText(): String = when {
+        ArchBootstrap.isReady(this) && ArchBootstrap.isWaydroid() -> "installed · Waydroid · remove"
+        ArchBootstrap.isReady(this) -> "installed · remove"
+        ArchBootstrap.isWaydroid() -> "Waydroid · not installed · tap to install"
+        else -> "not installed · tap to install"
+    }
 
     private fun agentsSubtitleText(): String {
         val root = ArchBootstrap.rootfsDir(this)

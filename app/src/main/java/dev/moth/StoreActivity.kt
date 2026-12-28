@@ -63,6 +63,7 @@ class StoreActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (dev.moth.arch.ArchBootstrap.isWaydroid()) title = "Moth — store"
         MothSettings.init(this)
         MothSession.init(this)
         theme = MothSettings.theme(this)
