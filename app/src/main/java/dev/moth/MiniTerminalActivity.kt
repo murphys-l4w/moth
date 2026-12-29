@@ -86,10 +86,19 @@ class MiniTerminalActivity : Activity() {
 
         // Swipe gestures (Settings → gestures): passive listener — records
         // the swipe, never consumes the touch (terminal keeps handling it).
+        // ACTION_DOWN also (re)requests focus+IME: after an OpenCode lag
+        // stall the connection may have dropped; a touch must always revive it.
         var downY = 0f
         terminalView.setOnTouchListener { _, event ->
             when (event.action) {
-                android.view.MotionEvent.ACTION_DOWN -> downY = event.y
+                android.view.MotionEvent.ACTION_DOWN -> {
+                    downY = event.y
+                    terminalView.requestFocus()
+                    val imm = getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager
+                    imm.showSoftInput(terminalView, InputMethodManager.SHOW_IMPLICIT)
+                }
+            }
+            when (event.action) {
                 android.view.MotionEvent.ACTION_UP -> {
                     val dy = event.y - downY
                     val threshold = 110 * resources.displayMetrics.density
@@ -140,12 +149,46 @@ class MiniTerminalActivity : Activity() {
             findViewById<Button>(id).setOnClickListener { MothSession.send(seq) }
         }
 
-        // Keyboard up immediately: this surface exists to type.
-        terminalView.requestFocus()
+        requestKeyboard()
+    }
+
+    /**
+     * Brings the keyboard up reliably: the mini window resizes when the IME
+     * opens, which invalidates early focus/show calls (OpenCode's lag makes
+     * this worse). So: size explicitly after attach, then retry focus+IME
+     * a couple of times across the resize. Tap fallback remains the card's
+     * own touch listener (focus on touch down).
+     */
+    private fun requestKeyboard() {
         terminalView.post {
+            terminalView.requestFocus()
+        }
+        terminalView.postDelayed({
+            resizeTerminalToContainer()
+            terminalView.requestFocus()
             val imm = getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager
             imm.showSoftInput(terminalView, InputMethodManager.SHOW_FORCED)
-        }
+        }, 120)
+        terminalView.postDelayed({
+            resizeTerminalToContainer()
+            if (!terminalView.hasFocus()) terminalView.requestFocus()
+            val imm = getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager
+            imm.showSoftInput(terminalView, InputMethodManager.SHOW_FORCED)
+        }, 450)
+    }
+
+    /** Pushes the container's measured size into the session (TUI apps need correct cols/rows). */
+    private fun resizeTerminalToContainer() {
+        try {
+            val container = findViewById<FrameLayout>(R.id.miniTerminalContainer)
+            if (container.width > 0 && container.height > 0) {
+                terminalView.updateSize()
+                MothSession.session?.updateSize(
+                    terminalView.mEmulator?.mColumns ?: 80,
+                    terminalView.mEmulator?.mRows ?: 24
+                )
+            }
+        } catch (_: Exception) { }
     }
 
     override fun onResume() {
@@ -155,11 +198,7 @@ class MiniTerminalActivity : Activity() {
             MothSession.attachView(terminalView)
         }
         refreshUi()
-        terminalView.post {
-            terminalView.requestFocus()
-            val imm = getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager
-            imm.showSoftInput(terminalView, InputMethodManager.SHOW_FORCED)
-        }
+        requestKeyboard()
     }
 
     override fun onDestroy() {

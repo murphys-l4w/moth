@@ -286,9 +286,14 @@ object MothSession {
                     }
                 }
             }
-            // 2) Refresh content-command widgets (per slot).
+            // 2) Refresh content-command widgets (per slot) — but never
+            //    while that slot is inside a TUI (OpenCode…): clobbering
+            //    its widget body with shell output is exactly the bug
+            //    where the widget "goes stale" the moment OpenCode opens.
             for (slot in candidateSlots) {
-                ProotShell.runWidgetContentIfStale(ctx, slot, 60_000)
+                if (isAtShellPrompt(slot)) {
+                    ProotShell.runWidgetContentIfStale(ctx, slot, 60_000)
+                }
             }
             // 3) Always push fresh state to every placed widget.
             MothWidgetProvider.updateAll(ctx)
@@ -323,6 +328,11 @@ object MothSession {
         val now = System.currentTimeMillis()
         if (now - st.lastSaveMs < 800) return
         val emulator = changed.emulator ?: return
+        // Full-screen TUI apps (OpenCode, vim…) render on the alternate
+        // screen: a plain-text snapshot is meaningless there (and freezes
+        // whatever stale shell text we had). Snapshot only main-screen
+        // content; the widget keeps the last shell tail while a TUI runs.
+        if (emulator.isAlternateBufferActive) return
         val text = emulator.getSelectedText(0, 0, emulator.mColumns, emulator.mRows)
         if (text == st.lastText) return
         st.lastSaveMs = now
@@ -333,6 +343,16 @@ object MothSession {
             WidgetState.save(ctx, slot, tail)
             MothWidgetProvider.updateAll(ctx)
         }
+    }
+
+    /** True when [slot]'s terminal is at a shell prompt (not inside a TUI). */
+    fun isAtShellPrompt(slot: Int): Boolean {
+        val emulator = slots[slot]?.session?.emulator ?: return true // no session yet: safe to heal
+        if (emulator.isAlternateBufferActive) return false
+        val surface = emulator.getSelectedText(
+            0, maxOf(0, emulator.mRows - 4), emulator.mColumns, emulator.mRows
+        )
+        return surface.contains("$ ") || surface.contains("# ") || surface.contains("> ")
     }
 
     /** Re-reads cursor style pref into every live emulator (Settings change). */

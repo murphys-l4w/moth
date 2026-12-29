@@ -194,15 +194,21 @@ class MothWidgetProvider : AppWidgetProvider() {
                 }
                 else -> {
                     // Terminal face with a store content command: body is the
-                    // command's last output, status shows when it ran.
+                    // command's last output. Only claim an "updated" stamp
+                    // when the slot is actually at a shell prompt — during a
+                    // TUI (OpenCode) the widget intentionally keeps the last
+                    // shell tail, and the status must say so honestly.
                     val stored = WidgetState.contentLines(context, slot)
                     if (cfg.contentCommand.isNotBlank() && !stored.isNullOrBlank()) {
                         terminalText = stored
+                        val inTui = !dev.moth.MothSession.isAtShellPrompt(slot)
                         val updated = WidgetState.contentUpdatedAt(context, slot)
-                        statusText = if (updated > 0) {
-                            "updated " + SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(updated))
-                        } else {
-                            WidgetState.status(context, slot)
+                        statusText = when {
+                            inTui -> "in terminal app — tap to open"
+                            updated > 0 -> "updated " + SimpleDateFormat(
+                                "HH:mm", Locale.getDefault()
+                            ).format(Date(updated))
+                            else -> WidgetState.status(context, slot)
                         }
                     }
                 }
