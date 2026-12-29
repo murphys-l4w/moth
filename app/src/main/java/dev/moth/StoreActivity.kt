@@ -320,7 +320,7 @@ class StoreActivity : Activity() {
         val nameEdit = field("widget name * (e.g. my fetch)")
         val authorEdit = field("your GitHub name", prefill = savedAuthor)
         val descEdit = field("description (optional)", minLines = 2)
-        val cmdEdit = field("content command — runs in Arch (optional, e.g. fastfetch)")
+        val cmdEdit = field("content command — runs in Arch (optional, e.g. uname -a)")
         val quickLabelEdit = field("quick button label (optional)")
         val quickCmdEdit = field("quick button command (optional)")
 
@@ -346,6 +346,56 @@ class StoreActivity : Activity() {
                 presetNames
             )
         }
+        // Live preview image (re-rendered as you type, debounced).
+        val wizardPreview = android.widget.ImageView(this).apply {
+            scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, SettingsUi.dp(this@StoreActivity, 150)
+            ).apply { bottomMargin = SettingsUi.dp(this@StoreActivity, 10) }
+            background = SettingsUi.rounded(context, theme.surface, 14)
+            clipToOutline = true
+        }
+        container.addView(wizardPreview)
+
+        fun refreshWizardPreview() {
+            val name = nameEdit.text.toString().trim().ifBlank { "my widget" }
+            val presetName = presetSpinner.selectedItem?.toString()
+            val preset = dev.moth.MothSettings.PRESETS.firstOrNull { it.name == presetName }
+            val cfg = dev.moth.widget.WidgetConfig.load(this).copy(
+                fg = preset?.fg ?: dev.moth.widget.WidgetConfig.load(this).fg,
+                accent = preset?.accent ?: dev.moth.widget.WidgetConfig.load(this).accent,
+                bg = preset?.bg ?: dev.moth.widget.WidgetConfig.load(this).bg,
+                bgGradientEnd = preset?.gradientEnd
+                    ?: dev.moth.widget.WidgetConfig.load(this).bgGradientEnd
+            )
+            val previewWidget = StoreManager.buildCustomWidget(
+                name = name,
+                author = authorEdit.text.toString().trim().ifBlank { "me" },
+                description = "",
+                face = faceSpinner.selectedItem?.toString() ?: "terminal",
+                contentCommand = cmdEdit.text.toString().trim(),
+                quickLabel = "",
+                quickCommand = "",
+                themePreset = presetName?.takeIf { it != "none" }
+            ).copy(config = org.json.JSONObject().apply {
+                put("bg", String.format("#%06X", cfg.bg and 0xFFFFFF))
+                put("bgGradientEnd", String.format("#%06X", (cfg.bgGradientEnd ?: cfg.bg) and 0xFFFFFF))
+                put("fg", String.format("#%06X", cfg.fg and 0xFFFFFF))
+                put("accent", String.format("#%06X", cfg.accent and 0xFFFFFF))
+                put("contentCommand", cmdEdit.text.toString().trim())
+            })
+            val bmp = StoreManager.renderPreviewBitmap(this, previewWidget)
+            if (bmp != null) wizardPreview.setImageBitmap(bmp)
+        }
+        val debounce = android.os.Handler(android.os.Looper.getMainLooper())
+        var pendingRefresh: Runnable? = null
+        fun scheduleRefresh() {
+            pendingRefresh?.let { debounce.removeCallbacks(it) }
+            val r = Runnable { refreshWizardPreview() }
+            pendingRefresh = r
+            debounce.postDelayed(r, 350)
+        }
+
         container.addView(labeled("name", nameEdit))
         container.addView(labeled("author", authorEdit))
         container.addView(labeled("description", descEdit))
@@ -354,6 +404,24 @@ class StoreActivity : Activity() {
         container.addView(labeled("quick button", quickLabelEdit))
         container.addView(labeled("quick button command", quickCmdEdit))
         container.addView(labeled("theme preset", presetSpinner))
+
+        // Live preview hooks: typing + spinner changes re-render (debounced).
+        listOf(nameEdit, authorEdit, cmdEdit).forEach { field ->
+            field.addTextChangedListener(object : android.text.TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+                override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) { scheduleRefresh() }
+                override fun afterTextChanged(e: Editable?) {}
+            })
+        }
+        faceSpinner.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(p: android.widget.AdapterView<*>?, v: View?, pos: Int, id: Long) { scheduleRefresh() }
+            override fun onNothingSelected(p: android.widget.AdapterView<*>?) {}
+        }
+        presetSpinner.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(p: android.widget.AdapterView<*>?, v: View?, pos: Int, id: Long) { scheduleRefresh() }
+            override fun onNothingSelected(p: android.widget.AdapterView<*>?) {}
+        }
+        refreshWizardPreview()
 
         fun buildFromForm(): StoreManager.StoreWidget? {
             val name = nameEdit.text.toString().trim()

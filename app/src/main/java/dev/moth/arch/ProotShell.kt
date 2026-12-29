@@ -28,7 +28,13 @@ object ProotShell {
         val shellArgv: Array<String> = if (ArchBootstrap.tmuxAvailable(context)) {
             arrayOf(
                 "/bin/bash", "-lc",
-                "exec tmux new-session -A -s moth-$slot -e TERM=xterm-256color /bin/bash -l"
+                // -A attaches if the session exists (survived process death),
+                // creates it otherwise. Guard against a dead/empty session
+                // whose shell exited (attach would show a blank pane).
+                "tmux has-session -t moth-$slot 2>/dev/null && " +
+                    "tmux list-panes -t moth-$slot -F '#{pane_dead}' 2>/dev/null | grep -qv '^1$' " +
+                    "|| tmux kill-session -t moth-$slot 2>/dev/null; " +
+                    "exec tmux new-session -A -s moth-$slot -e TERM=xterm-256color /bin/bash -l"
             )
         } else {
             ensureTmuxAsync(context)

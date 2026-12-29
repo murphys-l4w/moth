@@ -71,6 +71,21 @@ object WidgetState {
     fun lastRenderedAt(context: Context, slot: Int): Long =
         prefs(context).getLong(key("rendered_at", slot), 0L)
 
+    // -- crash-recovery banner --------------------------------------------------
+    // Set when a session died unexpectedly (fast exit / diagnostic fallback);
+    // consumed (cleared) by TerminalActivity when the user acknowledges it.
+
+    fun recoveryMessage(context: Context): String? =
+        prefs(context).getString("recovery_msg", null)
+
+    fun saveRecovery(context: Context, message: String) {
+        prefs(context).edit().putString("recovery_msg", message).apply()
+    }
+
+    fun clearRecovery(context: Context) {
+        prefs(context).edit().remove("recovery_msg").apply()
+    }
+
     private fun defaultLines(context: Context, slot: Int): String =
         (if (slot > 0) "Moth tab ${slot + 1}\n\n" else "Moth — terminal flavour of Arch Linux\n\n") +
             "Tap to open the terminal.\n" +

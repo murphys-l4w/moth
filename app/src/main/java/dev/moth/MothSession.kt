@@ -350,6 +350,11 @@ object MothSession {
             // only auto-fallback the tab the user is looking at.
             val livedMs = System.currentTimeMillis() - st.startedAt
             if (st.isProot && livedMs < 8_000 && slot == activeSlot) {
+                WidgetState.saveRecovery(
+                    ctx,
+                    "Tab ${slot + 1} session ended unexpectedly (code $exitCode). " +
+                        "Tap ↻ to restart it — your Arch files are untouched."
+                )
                 Thread {
                     val diagnostic = ProotShell.diagnoseProot(ctx)
                     Log.e("Moth", "PRoot session died fast (code=$exitCode, ${livedMs}ms): $diagnostic")

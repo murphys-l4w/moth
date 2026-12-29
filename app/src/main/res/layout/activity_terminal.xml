@@ -50,6 +50,8 @@
             android:minWidth="0dp"
             android:minHeight="0dp"
             android:padding="0dp"
+            android:background="@drawable/ripple_press"
+            android:contentDescription="Settings"
             android:text="⚙"
             android:textColor="@color/moth_green"
             android:textSize="16sp" />
@@ -62,6 +64,8 @@
             android:minWidth="0dp"
             android:minHeight="0dp"
             android:padding="0dp"
+            android:background="@drawable/ripple_press"
+            android:contentDescription="Toggle keyboard"
             android:text="⌨"
             android:textColor="@color/moth_green"
             android:textSize="16sp" />
@@ -74,6 +78,8 @@
             android:minWidth="0dp"
             android:minHeight="0dp"
             android:padding="0dp"
+            android:background="@drawable/ripple_press"
+            android:contentDescription="Check for updates"
             android:text="⬆"
             android:textColor="@color/moth_green"
             android:textSize="16sp" />
@@ -86,6 +92,8 @@
             android:minWidth="0dp"
             android:minHeight="0dp"
             android:padding="0dp"
+            android:background="@drawable/ripple_press"
+            android:contentDescription="Restart session"
             android:text="↻"
             android:textColor="@color/moth_green"
             android:textSize="16sp" />
@@ -158,6 +166,55 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="Later"
+                android:textColor="@color/moth_dim"
+                android:textSize="13sp" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <!-- Crash-recovery banner (shown when a session died unexpectedly) -->
+    <LinearLayout
+        android:id="@+id/recoveryCard"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="14dp"
+        android:layout_marginEnd="14dp"
+        android:layout_marginBottom="10dp"
+        android:background="@drawable/card_bg"
+        android:orientation="vertical"
+        android:padding="14dp"
+        android:visibility="gone">
+
+        <TextView
+            android:id="@+id/recoveryText"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:textColor="@color/moth_text"
+            android:textSize="14sp" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/recoveryRestartButton"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="@drawable/button_primary_bg"
+                android:paddingStart="16dp"
+                android:paddingTop="8dp"
+                android:paddingEnd="16dp"
+                android:paddingBottom="8dp"
+                android:text="Restart session"
+                android:textColor="#000000" />
+
+            <Button
+                android:id="@+id/recoveryDismissButton"
+                style="?android:attr/borderlessButtonStyle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Dismiss"
                 android:textColor="@color/moth_dim"
                 android:textSize="13sp" />
         </LinearLayout>

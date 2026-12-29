@@ -219,9 +219,14 @@ class MothWidgetProvider : AppWidgetProvider() {
                 R.id.widgetClock,
                 if (cfg.showClock) View.VISIBLE else View.GONE
             )
+            val options = manager.getAppWidgetOptions(widgetId)
+            val minWidthDp = options.getInt(
+                AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0
+            )
+            val showButtons = cfg.showQuickButtons && (minWidthDp == 0 || minWidthDp >= 180)
             views.setViewVisibility(
                 R.id.widgetQuickRow,
-                if (cfg.showQuickButtons) View.VISIBLE else View.GONE
+                if (showButtons) View.VISIBLE else View.GONE
             )
             // Optional cosmetics: guard each (API-level/reflective differences
             // across launchers must never kill the widget update).

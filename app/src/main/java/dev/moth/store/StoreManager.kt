@@ -341,12 +341,18 @@ object StoreManager {
         return entry
     }
 
-    /**
-     * Renders a preview bitmap for a user-made widget (gradient + name +
-     * face sample) and caches it where the store looks for previews.
-     */
-    fun generateAndCachePreview(context: Context, widget: StoreWidget) {
-        try {
+    /** Renders a preview bitmap for a widget (no caching — for live wizard preview). */
+    fun renderPreviewBitmap(context: Context, widget: StoreWidget): android.graphics.Bitmap? {
+        return try {
+            renderPreviewBitmapFull(context, widget)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun renderPreviewBitmapFull(context: Context, widget: StoreWidget): android.graphics.Bitmap? {
+        run {
+            try {
             fun color(key: String, fallback: Int): Int = try {
                 android.graphics.Color.parseColor(widget.config.optString(key))
             } catch (_: Exception) {
@@ -400,6 +406,17 @@ object StoreManager {
                     canvas.drawText("notes.md   run.sh", 48f, 306f, paint)
                 }
             }
+            return bmp
+        } catch (_: Exception) { /* preview is cosmetic */
+            return null
+        }
+        }
+    }
+
+    /** Renders and caches a preview bitmap for [widget] (store cards/detail). */
+    fun generateAndCachePreview(context: Context, widget: StoreWidget) {
+        val bmp = renderPreviewBitmap(context, widget) ?: return
+        try {
             val dir = java.io.File(context.cacheDir, "store-previews").apply { mkdirs() }
             val safeId = widget.id.replace(Regex("[^A-Za-z0-9_-]"), "_")
             java.io.FileOutputStream(java.io.File(dir, "$safeId.img")).use { out ->

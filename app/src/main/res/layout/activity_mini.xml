@@ -69,6 +69,8 @@
                 android:minWidth="0dp"
                 android:minHeight="0dp"
                 android:padding="0dp"
+                android:background="@drawable/ripple_press"
+                android:contentDescription="Switch terminal tab"
                 android:text="▦"
                 android:textColor="@color/moth_green"
                 android:textSize="15sp" />
@@ -81,6 +83,8 @@
                 android:minWidth="0dp"
                 android:minHeight="0dp"
                 android:padding="0dp"
+                android:background="@drawable/ripple_press"
+                android:contentDescription="Settings"
                 android:text="⚙"
                 android:textColor="@color/moth_green"
                 android:textSize="15sp" />
@@ -94,6 +98,8 @@
                 android:minHeight="0dp"
                 android:paddingStart="12dp"
                 android:paddingEnd="12dp"
+                android:background="@drawable/ripple_press"
+                android:contentDescription="Open full-screen terminal"
                 android:text="⛶ Full"
                 android:textColor="@color/moth_green"
                 android:textSize="13sp" />
@@ -106,6 +112,8 @@
                 android:minWidth="0dp"
                 android:minHeight="0dp"
                 android:padding="0dp"
+                android:background="@drawable/ripple_press"
+                android:contentDescription="Close mini terminal"
                 android:text="✕"
                 android:textColor="@color/moth_text"
                 android:textSize="15sp" />

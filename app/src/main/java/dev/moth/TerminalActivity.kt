@@ -43,6 +43,9 @@ class TerminalActivity : Activity() {
     private lateinit var updateDownloadButton: Button
     private var pendingUpdate: UpdateManager.Update? = null
 
+    private lateinit var recoveryCard: View
+    private lateinit var recoveryText: TextView
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         MothSession.init(this)
@@ -71,6 +74,18 @@ class TerminalActivity : Activity() {
         updateText = findViewById(R.id.updateText)
         updateProgress = findViewById(R.id.updateProgress)
         updateDownloadButton = findViewById(R.id.updateDownloadButton)
+
+        recoveryCard = findViewById(R.id.recoveryCard)
+        recoveryText = findViewById(R.id.recoveryText)
+        findViewById<Button>(R.id.recoveryRestartButton).setOnClickListener {
+            WidgetState.clearRecovery(this)
+            recoveryCard.visibility = View.GONE
+            MothSession.restart()
+        }
+        findViewById<Button>(R.id.recoveryDismissButton).setOnClickListener {
+            WidgetState.clearRecovery(this)
+            recoveryCard.visibility = View.GONE
+        }
 
         // Ensure the widget config exists so it can be edited from the terminal,
         // and backfill in-Arch helpers for rootfses installed by older versions.
@@ -172,6 +187,12 @@ class TerminalActivity : Activity() {
     private fun refreshUi() {
         if (isDestroyed) return
         statusText.text = MothSession.lastStatus
+        // Crash-recovery banner: show once per unexpected session death.
+        val recovery = WidgetState.recoveryMessage(this)
+        if (!recovery.isNullOrBlank()) {
+            recoveryText.text = recovery
+            recoveryCard.visibility = View.VISIBLE
+        }
         statusText.setTextColor(MothSettings.ensureContrast(
             MothSettings.theme(this).dim, MothSettings.theme(this).bg, MothSettings.theme(this).fg
         ))
@@ -288,7 +309,7 @@ class TerminalActivity : Activity() {
                     }
                 )
             }
-            if (view.id == R.id.installCard || view.id == R.id.updateCard) {
+            if (view.id == R.id.installCard || view.id == R.id.updateCard || view.id == R.id.recoveryCard) {
                 ((view.background as? GradientDrawable)?.mutate() as? GradientDrawable)
                     ?.setColor(theme.surface)
             }
@@ -307,6 +328,10 @@ class TerminalActivity : Activity() {
         } else {
             installCard.visibility = View.VISIBLE
             statusText.text = "Android sh — install Arch to get pacman"
+            // Guided first run: theme (Style) -> Arch (here) -> widget (long-press home screen).
+            installText.text =
+                "Welcome to Moth. 1) Pick a theme in ⚙ Style (optional). 2) Install Arch below (~800 MB, Wi-Fi recommended, keep Moth open). " +
+                    "3) Long-press your home screen → Widgets → Moth to pin the terminal. A Downloads backup, if present, is reused automatically.\n"
             when {
                 ArchBootstrap.rootfsUrl() == null ->
                     installText.text = when (ArchBootstrap.abi()) {
