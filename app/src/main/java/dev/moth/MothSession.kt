@@ -250,6 +250,53 @@ object MothSession {
         }
     }
 
+    /**
+     * Self-healing pass (called on service start + every 3 min by the
+     * watchdog): revives any slot whose session died while tmux kept the
+     * shell, reruns widget content commands, and force-pushes fresh
+     * widget state. This is what makes the live widget recover on One UI
+     * even when the process was killed and battery is unrestricted.
+     */
+    fun healWidgets() {
+        val ctx = appCtx ?: return
+        try {
+            if (!ArchBootstrap.isReady(ctx)) return
+            // 1) Revive sessions for slots that have widget state or a
+            //    persistent tmux session (cheap: ensureSession reattaches).
+            val candidateSlots = knownSlots().toMutableSet()
+            // Widgets placed on the home screen imply live slots too.
+            try {
+                val manager = android.appwidget.AppWidgetManager.getInstance(ctx)
+                val ids = manager.getAppWidgetIds(
+                    android.content.ComponentName(ctx, MothWidgetProvider::class.java)
+                )
+                ids.forEach { candidateSlots.add(MothWidgetProvider.slotFor(ctx, it)) }
+            } catch (_: Exception) { }
+            for (slot in candidateSlots) {
+                val st = state(slot)
+                if (st.session == null || st.finished) {
+                    // ensureSession switches activeSlot to [slot]; restore
+                    // the visible tab afterwards so the UI doesn't jump.
+                    val previousActive = activeSlot
+                    ensureSession(slot) // tmux new-session -A reattaches or recreates
+                    if (slot != previousActive) {
+                        activeSlot = previousActive
+                        // Re-attach the visible view to the restored active tab.
+                        slots[previousActive]?.session?.let { view()?.attachSession(it) }
+                    }
+                }
+            }
+            // 2) Refresh content-command widgets (per slot).
+            for (slot in candidateSlots) {
+                ProotShell.runWidgetContentIfStale(ctx, slot, 60_000)
+            }
+            // 3) Always push fresh state to every placed widget.
+            MothWidgetProvider.updateAll(ctx)
+        } catch (t: Throwable) {
+            Log.w("Moth", "healWidgets failed", t)
+        }
+    }
+
     fun slotOf(session: TerminalSession): Int? =
         slots.entries.firstOrNull { it.value.session === session }?.key
 
@@ -473,9 +520,24 @@ object MothSession {
  */
 class MothSessionService : Service() {
 
+    private val watchdog = Handler(Looper.getMainLooper())
+
+    private val watchdogRunnable = object : Runnable {
+        override fun run() {
+            try {
+                MothSession.healWidgets()
+            } catch (t: Throwable) {
+                Log.w("Moth", "widget healing tick failed", t)
+            }
+            watchdog.postDelayed(this, 180_000)
+        }
+    }
+
     override fun onCreate() {
         super.onCreate()
         MothSettings.init(this)
+        MothSession.init(this)
+        watchdog.postDelayed(watchdogRunnable, 180_000)
         val channelId = "moth_session"
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val manager = getSystemService(NotificationManager::class.java)
@@ -501,10 +563,25 @@ class MothSessionService : Service() {
             // the main thread — an uncaught throw here crash-loops the app).
             Log.w("Moth", "startForeground failed; session service disabled", t)
             stopSelf()
+            return
         }
+        // Process (re)started (fresh boot, or restarted after OEM kill):
+        // resurrect sessions and push fresh widget state immediately.
+        Thread {
+            try {
+                MothSession.healWidgets()
+            } catch (t: Throwable) {
+                Log.w("Moth", "initial heal failed", t)
+            }
+        }.apply { name = "moth-heal-start" }.start()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int = START_STICKY
 
     override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onDestroy() {
+        watchdog.removeCallbacks(watchdogRunnable)
+        super.onDestroy()
+    }
 }
