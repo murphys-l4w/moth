@@ -91,7 +91,7 @@ class SettingsActivity : Activity() {
         staleCard?.addView(SettingsUi.text(this, "widget looks frozen", 17f, theme.fg))
         staleCard?.addView(SettingsUi.text(
             this,
-            "Your widget hasn't updated for a while. One UI may have put Moth to sleep — allow Moth background activity in Battery settings.",
+            "Your widget hasn't updated for a while. One UI / Smart Launcher may be throttling Moth in the background — allow Moth background activity (Battery → Unrestricted), or tap the widget to refresh it manually.",
             13f, theme.dim
         ).apply { setPadding(0, SettingsUi.dp(this@SettingsActivity, 4), 0, 0) })
         val staleButtons = LinearLayout(this).apply {

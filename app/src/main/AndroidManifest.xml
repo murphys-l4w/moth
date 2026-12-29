@@ -7,6 +7,9 @@
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- Keeps shell sessions alive against OEM battery killers (One UI sleeping apps). -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <!-- System-scheduled widget refresh (survives launcher throttling, e.g. Smart Launcher). -->
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <application
         android:allowBackup="false"
@@ -87,6 +90,16 @@
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Interactive terminal sessions that must survive OEM background-kill policies so home-screen widgets stay live" />
         </service>
+
+        <!-- Re-arms the widget refresh loop after reboot. -->
+        <receiver
+            android:name=".BootReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
 
         <!-- Shares downloaded update APKs with the system installer. -->
         <provider

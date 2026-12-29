@@ -58,6 +58,14 @@ class MothWidgetProvider : AppWidgetProvider() {
 
     override fun onReceive(context: Context, intent: Intent) {
         super.onReceive(context, intent)
+        // System-scheduled refresh (AlarmManager): re-render everything and
+        // re-arm. Delivered by the system, so it works even when the
+        // launcher throttles in-process AppWidgetManager updates
+        // (Smart Launcher's background throttling being the known case).
+        if (intent.action == ACTION_ALARM_TICK) {
+            updateAll(context)
+            return
+        }
         val slot = intent.getIntExtra(EXTRA_SLOT, 0)
         when (intent.action) {
             ACTION_QUICK_COMMAND -> {
@@ -120,6 +128,45 @@ class MothWidgetProvider : AppWidgetProvider() {
             val manager = AppWidgetManager.getInstance(context)
             val ids = manager.getAppWidgetIds(ComponentName(context, MothWidgetProvider::class.java))
             ids.forEach { updateOne(context, manager, it) }
+            // Also (re)arm the alarm loop: system-delivered refreshes keep
+            // working even when a launcher throttles in-process updates.
+            scheduleAlarmRefresh(context)
+        }
+
+        const val ACTION_ALARM_TICK = "dev.moth.action.WIDGET_ALARM_TICK"
+        private const val ALARM_INTERVAL_MS = 60_000L
+
+        /**
+         * Schedules the next exact-alarm refresh. Manifest permission is
+         * required (Android 12+ exact alarms); if denied, falls back to
+         * inexact repeating alarms. Each tick re-arms the next.
+         */
+        fun scheduleAlarmRefresh(context: Context) {
+            try {
+                val alarm = context.getSystemService(android.content.Context.ALARM_SERVICE)
+                    as android.app.AlarmManager
+                val intent = Intent(context, MothWidgetProvider::class.java).apply {
+                    action = ACTION_ALARM_TICK
+                }
+                val pending = PendingIntent.getBroadcast(
+                    context, 777, intent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+                val trigger = System.currentTimeMillis() + ALARM_INTERVAL_MS
+                val canExact = android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.S ||
+                    alarm.canScheduleExactAlarms()
+                if (canExact) {
+                    alarm.setExactAndAllowWhileIdle(
+                        android.app.AlarmManager.RTC_WAKEUP, trigger, pending
+                    )
+                } else {
+                    alarm.setAndAllowWhileIdle(
+                        android.app.AlarmManager.RTC_WAKEUP, trigger, pending
+                    )
+                }
+            } catch (t: Throwable) {
+                android.util.Log.w("MothWidget", "alarm refresh scheduling failed", t)
+            }
         }
 
         /**
